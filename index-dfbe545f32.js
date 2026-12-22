@@ -61609,7 +61609,11 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
        return [
         group('Profile','person',()=>[...(modern?[langRow()]:[]),desc('Driver',player()),desc('Personal best',currentBest()),...(modern&&!inRun()?[act('Edit profile',()=>homeDriver('driverEdit'))]:[])]),
         group('Notifications','bell',()=>news.length?news.map(e=>desc(e,'')):[desc('No notifications yet.','')]),
-        group('Links','map',()=>[act('Instagram',()=>get('shineLinks').children[0].click(),'@shineahj'),act('GitHub',()=>get('shineLinks').children[1].click(),'ahjshine')]),accessibilityGroup()
+        group('Links','map',()=>[act('Instagram',()=>get('shineLinks').children[0].click(),'@shineahj'),act('GitHub',()=>get('shineLinks').children[1].click(),'ahjshine')]),accessibilityGroup(),
+        group('Original Game','map',()=>[
+          desc('−34° is based on Severny Les. Full credit for the original game goes to ImperatorAnton and the Severny Les team.',''),
+          act('Play the original game',()=>window.open('https://imperatoranton.github.io/severny-les/minus-34.html','_blank','noopener,noreferrer'),'↗')
+        ])
        ];
       }
       function player(){return modern?get('driverEdit')?.querySelector('bdi')?.textContent||W('Guest'):W('Guest')}
@@ -61626,7 +61630,7 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
        const c=cats[category];
        panel.className='';panel.replaceChildren();
        const stage=tab===0&&['rally','sprint','play','restart','back','map'].includes(c.icon);
-       panel.hidden=tab===3||c.icon==='access'||(tab===1&&category===2)||(stage&&(c.icon==='sprint'||inRun()&&!endless));
+       panel.hidden=(tab===5&&category===4)||tab===3||c.icon==='access'||(tab===1&&category===2)||(stage&&(c.icon==='sprint'||inRun()&&!endless));
        if(panel.hidden)return;
        if(stage){
          panel.className='wStage';
