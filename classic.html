@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru"><head>
 <meta charset="utf-8">
-<link rel="preload" as="script" href="classic-ae302bc06c.js"><link rel="icon" type="image/png" sizes="32x32" href="icon32.png">
+<link rel="preload" as="script" href="classic-82dcb48549.js"><link rel="icon" type="image/png" sizes="32x32" href="icon32.png">
 <link rel="icon" type="image/png" sizes="64x64" href="icon64.png">
 <link rel="apple-touch-icon" type="image/png" sizes="180x180" href="icon180.png">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -877,6 +877,60 @@ body.winterGame #intro #driverLayer #driverWelcome .driverLinks button{min-heigh
 }
 
 </style>
+<style>
+#mobileReset{display:none}
+.handheld body.winterGame.drive{
+ --tap-gap:clamp(12px,2.35vw,30px);
+ --pedal-width:clamp(55px,9.8vw,106px);
+ --pedal-height:clamp(55px,16dvh,88px);
+ --pad-l:max(var(--edgeL),3.8vw);--pad-r:max(var(--edgeR),3.8vw);
+ --pad-b:max(var(--edgeB),4dvh)
+}
+.handheld body.winterGame.drive #actions{right:var(--pad-r);top:max(var(--edgeT),3dvh);gap:clamp(9px,1.6vw,20px)}
+.handheld body.winterGame.drive #actions button{min-width:48px;min-height:48px;touch-action:manipulation}
+.handheld body.winterGame.drive #actions #mobileReset{display:flex;align-items:center;justify-content:center;padding:0 10px;gap:7px;font:600 13px var(--sans);margin-right:1vw}
+.handheld body.winterGame.drive #actions #mobileReset svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.handheld body.winterGame.drive #actions #mobileReset:active{color:black!important;background:var(--focus-fill)!important}
+.handheld body.winterGame.drive #touch:not(.freeKeys){padding:0 var(--pad-r) var(--pad-b) var(--pad-l)}
+.handheld body.winterGame.drive #touch:not(.freeKeys)>div{gap:var(--tap-gap)}
+.handheld body.winterGame.drive #touch:not(.freeKeys) button{width:var(--pedal-width);height:var(--pedal-height);min-height:48px;flex:none;padding:0;white-space:normal;overflow-wrap:anywhere}
+.handheld body.winterGame.drive #touch:not(.freeKeys) [data-key=KeyW]{height:calc(var(--pedal-height) + 9px)}
+.handheld body.winterGame.drive #touch:not(.freeKeys) [data-key=Space]{margin-right:1.2vw}
+.handheld body.winterGame.drive #ptShift{gap:var(--tap-gap)}
+.handheld body.winterGame.drive #ptShift button{min-width:48px;min-height:48px}
+.handheld body.winterGame.drive:not(:has(#touch.freeKeys)) #hud :is(#speedo,#status){bottom:calc(var(--pad-b) + var(--pedal-height) + 24px)}
+@media(min-width:641px){
+ .handheld body.winterGame.drive #ptShift{bottom:var(--pad-b);left:44%;right:auto;transform:translateX(-50%)}
+ .handheld body.winterGame.drive #ptShift button{width:clamp(48px,7vw,72px);height:var(--pedal-height)}
+}
+@media(max-width:820px){
+ .handheld body.winterGame.drive #actions #mobileReset span{display:none}
+ .handheld body.winterGame.drive #actions #mobileReset{padding:0}
+}
+@media(max-width:640px){
+ .handheld body.winterGame.drive{--pedal-width:clamp(49px,16vw,78px);--pedal-height:clamp(48px,14dvh,78px)}
+ .handheld body.winterGame.drive #touch:not(.freeKeys) [data-key=Space]{position:fixed;bottom:calc(var(--pad-b) + var(--pedal-height) + 23px);right:var(--pad-r);width:calc(2 * var(--pedal-width) + var(--tap-gap));height:48px;margin:0;flex-direction:row;gap:8px}
+ .handheld body.winterGame.drive #ptShift{left:var(--pad-l);right:auto;bottom:calc(var(--pad-b) + var(--pedal-height) + 23px);transform:none}
+ .handheld body.winterGame.drive #ptShift button{width:var(--pedal-width);height:48px}
+ .handheld body.winterGame.drive:not(:has(#touch.freeKeys)) #hud :is(#speedo,#status){bottom:calc(var(--pad-b) + var(--pedal-height) + 83px)}
+ .handheld body.winterGame.drive #hud #note{top:calc(var(--safe) + 72px)}
+ .handheld body.winterGame.drive #actions{gap:8px}
+ .handheld body.winterGame.drive #actions #mobileReset{margin:0}
+}
+@media(max-width:390px){
+ .handheld body.winterGame.drive #hud #distance{min-width:0;width:41vw}
+ .handheld body.winterGame.drive #hud #distance .row{flex-wrap:wrap;gap:2px}
+ .handheld body.winterGame.drive #hud #meters span{display:none}
+ .handheld body.winterGame.drive #actions{gap:5px;right:var(--edgeR)}
+ .handheld body.winterGame.drive #hud #note{top:calc(var(--safe) + 98px)}
+}
+@media(max-width:700px){
+ .handheld body.winterGame.drive #actions #full{display:none!important}
+}
+@media(max-width:480px){
+ .handheld body.winterGame.drive #actions #movie[aria-pressed=true]{position:fixed;right:var(--pad-r);top:calc(max(var(--edgeT),3dvh) + 56px)}
+}
+</style>
 </head>
 <body>
 <dialog class="menu" id="screenHelp" aria-labelledby="screenHeading">
@@ -1086,4 +1140,4 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
  -->
-<script src="classic-ae302bc06c.js" defer></script></body></html>
+<script src="classic-82dcb48549.js" defer></script></body></html>

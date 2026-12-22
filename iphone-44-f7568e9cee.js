@@ -56967,6 +56967,29 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
     document.querySelectorAll('input[type=range]').forEach(paintRange);
     listening(document,'input',e=>paintRange(e.target),true);
     skeleton();links();apply();shell.hidden=true;
+if (handheld) {
+ const resetButton = document.createElement('button');
+ resetButton.id = 'mobileReset';
+ resetButton.type = 'button';
+ resetButton.innerHTML = ico('restart')+'<span></span>';
+ const resetLabel = () => {
+   const text = W('Reset');
+   resetButton.lastElementChild.textContent = text;
+   resetButton.setAttribute('aria-label',text);
+   resetButton.title = W('Restart');
+ };
+ resetLabel();
+ get('actions').prepend(resetButton);
+ listening(resetButton,'click',e=>{
+   e.preventDefault();
+   if(mode!=='run'||car.crashing||movie.blocked)return;
+   if(modern)restartGrid();
+   else {restart();if(mode==='ready')introGo()}
+   resetButton.blur();
+ });
+ listening(shell,'click',resetLabel);
+}
+
     // Compact title view. Keep the full race menu available for course tools and setup.
     const titleView=(()=>{
      const page=document.createElement('section');

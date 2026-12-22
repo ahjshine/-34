@@ -88,3 +88,10 @@ MOBILE PERFORMANCE
 The multilingual edition targets 60 FPS on mobile. If you previously
 selected a different frame limit, change it under Display > Graphics.
 Actual frame rates depend on the device and browser.
+
+MOBILE RESET
+
+Tap the circular arrow in the upper right to restart the current course
+with the same car setup. This clears the current run immediately.
+On narrow screens, the handbrake sits above the pedals and manual shift
+buttons sit above the steering arrows.
