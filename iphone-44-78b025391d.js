@@ -44304,6 +44304,79 @@ float lampShadow(int i,vec3 p,vec3 n) {
     u2.shadowOn = { value: 0 };
     return u2;
   }
+  // Use the actual projection for each pass. Keep the source instance arrays intact
+// for collision, map streaming, mirrors, shadow tiles and subsequent draws.
+function mobileVisibility(scene, groups, casters) {
+  if (!document.documentElement.classList.contains("handheld")) return;
+  const planes = new T.Frustum(), pv = new T.Matrix4(), model = new T.Matrix4();
+  const box = new T.Box3(), cache = new WeakMap(), changed = [], hidden = [];
+
+  function clip(mesh) {
+    if (!mesh.visible || !mesh.count || !mesh.isInstancedMesh) return;
+    if (mesh.frustumCulled && !planes.intersectsObject(mesh)) {
+      hidden.push(mesh);
+      mesh.visible=false;
+      return;
+    }
+    const geometry = mesh.geometry;
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    const matrix = mesh.instanceMatrix, color = mesh.instanceColor;
+    let data = cache.get(mesh);
+    if (!data) {
+      data = {keys:new Int32Array(matrix.count), ids:new Int32Array(matrix.count),
+        matrices:new T.InstancedBufferAttribute(new Float32Array(matrix.array.length),16).setUsage(T.DynamicDrawUsage),
+        colors:color && new T.InstancedBufferAttribute(new Float32Array(color.array.length),3).setUsage(T.DynamicDrawUsage)};
+      cache.set(mesh,data);
+    }
+    const a = matrix.array;
+    // Rebuild the world-space bounds only when a streaming block changes.
+    if (data.version !== matrix.version || data.geometry !== geometry || data.source !== matrix || data.size !== mesh.count) {
+      if (!data.bounds) data.bounds = new Float64Array(matrix.count * 6);
+      for(let i=0;i<mesh.count;i++){
+        model.fromArray(a,16*i).premultiply(mesh.matrixWorld);
+        box.copy(geometry.boundingBox).applyMatrix4(model).expandByScalar(.06);
+        box.min.toArray(data.bounds,6*i);box.max.toArray(data.bounds,6*i+3);
+      }
+      data.version=matrix.version;data.source=matrix;data.geometry=geometry;data.size=mesh.count;data.n=-1;
+    }
+    let n=0, same=data.tint===color?.version;
+    for(let i=0;i<mesh.count;i++){
+      box.min.fromArray(data.bounds,6*i);box.max.fromArray(data.bounds,6*i+3);
+      if(!planes.intersectsBox(box))continue;
+      if(data.keys[n]!==i)same=false;
+      data.ids[n++]=i;
+    }
+    if(n===mesh.count)return;
+    changed.push(mesh);data.originalColor=color;
+    if(!n){mesh.visible=false;return}
+    if(!same||data.n!==n){
+      for(let j=0;j<n;j++){
+        const i=data.keys[j]=data.ids[j];
+        for(let k=0;k<16;k++)data.matrices.array[j*16+k]=a[i*16+k];
+        if(color)for(let k=0;k<3;k++)data.colors.array[j*3+k]=color.array[i*3+k];
+      }
+      data.n=n;data.tint=color?.version;
+      data.matrices.needsUpdate=true;
+      if(color)data.colors.needsUpdate=true;
+    }
+    mesh.instanceMatrix=data.matrices;mesh.instanceColor=data.colors;mesh.count=n;
+  }
+  scene.onBeforeRender = (renderer,root,camera)=>{
+    if(offline || false)return;
+    planes.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    if(casters){for(const item of casters)clip(item[0]);return}
+    for(const group of groups)if(group.visible)for(const mesh of group.children)clip(mesh);
+  };
+  scene.onAfterRender = ()=>{
+    for(const mesh of changed){
+      const data=cache.get(mesh);
+      mesh.visible=true;mesh.instanceMatrix=data.source;mesh.instanceColor=data.originalColor;mesh.count=data.size;
+    }
+    for (const mesh of hidden) mesh.visible=true;
+    hidden.length=changed.length=0;
+  };
+}
+
   function setupWorldShadows(THREE, renderer2, world2, lightUniforms2) {
     const T2 = THREE, U = lightUniforms2, N = 640, W = N * 4, H = N * 2;
     const depth = new T2.DepthTexture(W, H, T2.UnsignedIntType);
@@ -44398,6 +44471,7 @@ float lampShadow(int i,vec3 p,vec3 n) {
       copy.frustumCulled = !road;
       scene.add(copy);
     });
+    mobileVisibility(scene,null,chunks);
     const lampCam = new T2.PerspectiveCamera(136, 1, 0.29, 23);
     lampCam.up.set(0, 0, -1);
     const beamCam = new T2.PerspectiveCamera(55, 2, 0.34, 65);
@@ -45095,6 +45169,7 @@ float lampShadow(int i,vec3 p,vec3 n) {
       }
       return { group: group2, entries };
     });
+    mobileVisibility(scene,chunks,null);
     update.renderRear = (renderer2, camera) => {
       try {
         for (const { group: group2, entries } of rearBlocks) {
@@ -49696,7 +49771,7 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
     const chunk = T2.ShaderChunk.lights_fragment_begin;
     const guarded = chunk.replace(
       /(getDirectionalLightInfo\( directionalLight, directLight \);)([\s\S]*?RE_Direct\( directLight,[^;]*;)/,
-      "$1\n if(any(notEqual(directLight.color,vec3(0.)))){\n$2\n }"
+      "$1\n if(any(notEqual(directLight.color,vec3(0.)))\n#ifndef USE_CLEARCOAT\n && dot(geometryNormal,directLight.direction)>0.0\n#endif\n ){\n$2\n }"
     );
     if (guarded === chunk) return;
     const seen = /* @__PURE__ */ new Set();

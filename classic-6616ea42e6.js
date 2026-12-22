@@ -44304,6 +44304,79 @@ float lampShadow(int i,vec3 p,vec3 n) {
     u2.shadowOn = { value: 0 };
     return u2;
   }
+  // Use the actual projection for each pass. Keep the source instance arrays intact
+// for collision, map streaming, mirrors, shadow tiles and subsequent draws.
+function mobileVisibility(scene, groups, casters) {
+  if (!document.documentElement.classList.contains("handheld")) return;
+  const planes = new T.Frustum(), pv = new T.Matrix4(), model = new T.Matrix4();
+  const box = new T.Box3(), cache = new WeakMap(), changed = [], hidden = [];
+
+  function clip(mesh) {
+    if (!mesh.visible || !mesh.count || !mesh.isInstancedMesh) return;
+    if (mesh.frustumCulled && !planes.intersectsObject(mesh)) {
+      hidden.push(mesh);
+      mesh.visible=false;
+      return;
+    }
+    const geometry = mesh.geometry;
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    const matrix = mesh.instanceMatrix, color = mesh.instanceColor;
+    let data = cache.get(mesh);
+    if (!data) {
+      data = {keys:new Int32Array(matrix.count), ids:new Int32Array(matrix.count),
+        matrices:new T.InstancedBufferAttribute(new Float32Array(matrix.array.length),16).setUsage(T.DynamicDrawUsage),
+        colors:color && new T.InstancedBufferAttribute(new Float32Array(color.array.length),3).setUsage(T.DynamicDrawUsage)};
+      cache.set(mesh,data);
+    }
+    const a = matrix.array;
+    // Rebuild the world-space bounds only when a streaming block changes.
+    if (data.version !== matrix.version || data.geometry !== geometry || data.source !== matrix || data.size !== mesh.count) {
+      if (!data.bounds) data.bounds = new Float64Array(matrix.count * 6);
+      for(let i=0;i<mesh.count;i++){
+        model.fromArray(a,16*i).premultiply(mesh.matrixWorld);
+        box.copy(geometry.boundingBox).applyMatrix4(model).expandByScalar(.06);
+        box.min.toArray(data.bounds,6*i);box.max.toArray(data.bounds,6*i+3);
+      }
+      data.version=matrix.version;data.source=matrix;data.geometry=geometry;data.size=mesh.count;data.n=-1;
+    }
+    let n=0, same=data.tint===color?.version;
+    for(let i=0;i<mesh.count;i++){
+      box.min.fromArray(data.bounds,6*i);box.max.fromArray(data.bounds,6*i+3);
+      if(!planes.intersectsBox(box))continue;
+      if(data.keys[n]!==i)same=false;
+      data.ids[n++]=i;
+    }
+    if(n===mesh.count)return;
+    changed.push(mesh);data.originalColor=color;
+    if(!n){mesh.visible=false;return}
+    if(!same||data.n!==n){
+      for(let j=0;j<n;j++){
+        const i=data.keys[j]=data.ids[j];
+        for(let k=0;k<16;k++)data.matrices.array[j*16+k]=a[i*16+k];
+        if(color)for(let k=0;k<3;k++)data.colors.array[j*3+k]=color.array[i*3+k];
+      }
+      data.n=n;data.tint=color?.version;
+      data.matrices.needsUpdate=true;
+      if(color)data.colors.needsUpdate=true;
+    }
+    mesh.instanceMatrix=data.matrices;mesh.instanceColor=data.colors;mesh.count=n;
+  }
+  scene.onBeforeRender = (renderer,root,camera)=>{
+    if(offline || false)return;
+    planes.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    if(casters){for(const item of casters)clip(item[0]);return}
+    for(const group of groups)if(group.visible)for(const mesh of group.children)clip(mesh);
+  };
+  scene.onAfterRender = ()=>{
+    for(const mesh of changed){
+      const data=cache.get(mesh);
+      mesh.visible=true;mesh.instanceMatrix=data.source;mesh.instanceColor=data.originalColor;mesh.count=data.size;
+    }
+    for (const mesh of hidden) mesh.visible=true;
+    hidden.length=changed.length=0;
+  };
+}
+
   function setupWorldShadows(THREE, renderer2, world2, lightUniforms2) {
     const T2 = THREE, U = lightUniforms2, N = 640, W = N * 4, H = N * 2;
     const depth = new T2.DepthTexture(W, H, T2.UnsignedIntType);
@@ -44398,6 +44471,7 @@ float lampShadow(int i,vec3 p,vec3 n) {
       copy.frustumCulled = !road;
       scene.add(copy);
     });
+    mobileVisibility(scene,null,chunks);
     const lampCam = new T2.PerspectiveCamera(136, 1, 0.29, 23);
     lampCam.up.set(0, 0, -1);
     const beamCam = new T2.PerspectiveCamera(55, 2, 0.34, 65);
@@ -45095,6 +45169,7 @@ float lampShadow(int i,vec3 p,vec3 n) {
       }
       return { group: group2, entries };
     });
+    mobileVisibility(scene,chunks,null);
     update.renderRear = (renderer2, camera) => {
       try {
         for (const { group: group2, entries } of rearBlocks) {
@@ -45395,6 +45470,19 @@ float lampShadow(int i,vec3 p,vec3 n) {
   function buildRoad(THREE, scene, roadX2, lightUniforms2, widening = outerWidening) {
     const halfWidth = 4.86;
     const streaming = typeof endless !== "undefined" && endless;
+    const corner = new THREE.Vector3();
+    let nearRow,farRow;
+    function bounds(s,view) {
+      nearRow=s-121;farRow=s+121;
+      if (!view || !handheld || offline) return;
+      view.updateMatrixWorld(true);
+      let lo=Infinity,hi=-Infinity;
+      for(let i=0;i<8;i++){
+        const z=-corner.set(i&1?1:-1,i&2?1:-1,i&4?1:-1).unproject(view).z;
+        lo=Math.min(lo,z);hi=Math.max(hi,z);
+      }
+      nearRow=Math.max(nearRow,lo-1);farRow=Math.min(farRow,hi+1);
+    }
     const start = -136, steps = 7, rows = streaming ? 0 : (worldEnd - start) * steps + 1;
     let state = 2135587861;
     if (streaming) state = state ^ rallySeed || 1487657745;
@@ -45673,10 +45761,11 @@ float lampShadow(int i,vec3 p,vec3 n) {
       scene.add(surface);
       sections.push({ first, last, surface });
     }
-    function updateRoad(t, s) {
+    function updateRoad(t, s, view) {
       if (!Number.isFinite(s)) return;
-      const from = Math.max(0, Math.floor((s - 121 - start) * steps));
-      const to = Math.min(rows - 1, Math.ceil((s + 121 - start) * steps));
+      bounds(s,view);
+      const from = Math.max(0, Math.floor((nearRow - start) * steps));
+      const to = Math.min(rows - 1, Math.ceil((farRow - start) * steps));
       for (const { first, last, surface } of sections) {
         const a = Math.max(first, from), b = Math.min(last, to);
         surface.visible = a < b;
@@ -45780,10 +45869,11 @@ float lampShadow(int i,vec3 p,vec3 n) {
         prepare(id - outer, budget);
         prepare(id + outer, budget);
       }
-      function update(t, s) {
+      function update(t, s, view) {
         if (!Number.isFinite(s)) return;
         ensure(s);
-        const from = Math.floor((s - 121) * steps), to = Math.ceil((s + 121) * steps);
+        bounds(s,view);
+        const from = Math.floor(nearRow * steps), to = Math.ceil(farRow * steps);
         for (const slot2 of slots) {
           const first = slot2.id * span;
           const a = Math.max(0, from - first), b = Math.min(span, to - first);
@@ -47159,7 +47249,9 @@ vec3 winterLightingParts(vec3 p,vec3 n,float beamThrough,float air,out float dir
    vec4 L=lamps[i];
    if(L.w<0.)continue;
    vec3 v=L.xyz-p;
-   float rad=dot(v,v)+.1, inv=inversesqrt(rad);
+   float rad=dot(v,v)+.1;
+   if(rad>=1250.)continue;
+   float inv=inversesqrt(rad);
    float vis=mix(clamp(dot(v*inv,n),.0,1.),.92,air);
    float cone=smoothstep(-.05,.8,v.y*inv);
    float k=(.35+.65*cone)*vis*60./(rad+5.)*(1.-smoothstep(230.,1250.,rad));
@@ -49673,7 +49765,7 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
     const chunk = T2.ShaderChunk.lights_fragment_begin;
     const guarded = chunk.replace(
       /(getDirectionalLightInfo\( directionalLight, directLight \);)([\s\S]*?RE_Direct\( directLight,[^;]*;)/,
-      "$1\n if(any(notEqual(directLight.color,vec3(0.)))){\n$2\n }"
+      "$1\n if(any(notEqual(directLight.color,vec3(0.)))\n#ifndef USE_CLEARCOAT\n && dot(geometryNormal,directLight.direction)>0.0\n#endif\n ){\n$2\n }"
     );
     if (guarded === chunk) return;
     const seen = /* @__PURE__ */ new Set();
@@ -52580,10 +52672,12 @@ vec4 wipeMarks(vec2 p){
         const fog = lightUniforms.fogLimit.value;
         try {
           lightUniforms.fogLimit.value = 70;
+          if(handheld) updRoad(t,s,back);
           renderer.setRenderTarget(mirrorTarget);
           if (rear === "full") renderer.render(world, back);
           else updForest.renderRear(renderer, back);
         } finally {
+          if(handheld) updRoad(t,s,wc);
           lightUniforms.fogLimit.value = fog;
         }
       }
@@ -53713,7 +53807,7 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
     lightUniforms.skyGlow.value = sky;
     lightUniforms.clearing.value = smoothEdge(1, 23, (gladeWidth(s, -1) + gladeWidth(s, 1)) * 0.5);
     world.background = skyBase.setRGB(0.035 + 0.104 * sky, 0.044 + 0.106 * sky, 0.061 + 0.109 * sky);
-    updRoad(t, s);
+    updRoad(t, s, wc);
     updForest(t, s);
   }
   let roadBlurStrength = 1;
