@@ -101,3 +101,9 @@ MOTION BLUR
 Display > Graphics > Motion blur adjusts the streaking of passing scenery.
 The default is 55%. Set it to 0% to turn it off. Reduce motion under
 Accessibility overrides this setting while enabled.
+
+DYNAMIC FIELD OF VIEW
+
+The default lens widens gradually from 18 mm at 25 km/h to 17 mm at
+130 km/h. To adjust or disable it, open Vehicle > Camera > Seat and lens
+and select the speed tab. Saved camera preferences override the defaults.

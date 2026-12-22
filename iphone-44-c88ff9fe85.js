@@ -45369,7 +45369,8 @@ float lampShadow(int i,vec3 p,vec3 n) {
  vec3 driftOverRoad(vec3 surface,vec3 end){
    vec3 ray=end-cameraPosition;
    float dist=length(ray);ray/=max(.001,dist);
-   if(driftSection.x>.62||dist>61.||dist<3.6||end.z+windOrigin>-.001)return surface;
+   // Outside the fade the twelve density samples have no effect.
+   if(driftSection.x>.62||dist>=56.||dist<=3.6||end.z+windOrigin>=-1.)return surface;
    float reach=min(22.,dist);
    float rise=driftSection.y+min(0.,driftSection.z);
    float span=min(dist-.7,reach*min(1.,(.65-driftSection.x)/max(.001,rise)));
@@ -45458,6 +45459,22 @@ float lampShadow(int i,vec3 p,vec3 n) {
     const profileRows = Math.ceil(rows / 256);
     const profile = new Float32Array(profileRows * 512 * 4);
     const span = 48 * steps, stride = 6 * (cols - 1);
+    const clipPoint = new THREE.Vector3(), extent = { lo: 0, hi: 0 };
+    function rangeForView(s, camera) {
+      extent.lo = s - 121;
+      extent.hi = s + 121;
+      if (!camera) return extent;
+      camera.updateMatrixWorld(true);
+      let lo = Infinity, hi = -Infinity;
+      for (let i = 0; i < 8; i++) {
+        const z = -clipPoint.set(i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1).unproject(camera).z;
+        lo = Math.min(lo, z);
+        hi = Math.max(hi, z);
+      }
+      extent.lo = Math.max(extent.lo, lo - 0.6);
+      extent.hi = Math.min(extent.hi, hi + 0.6);
+      return extent;
+    }
     const index = new Uint16Array(span * stride), across = new Float32Array((span + 1) * cols);
     for (let j = 0; j <= span; j++) {
       across.set(xs, j * cols);
@@ -45643,6 +45660,7 @@ float lampShadow(int i,vec3 p,vec3 n) {
       for(int i=0;i<6;i++) {
         vec3 l=lamps[i].xyz-P;
         float len2=max(dot(l,l),.01);
+        if(len2>=1250.)continue;
         vec3 h=normalize(eye+l*inversesqrt(len2));
         float angle=max(dot(normalSnow,h),0.);
         shine+=pow(angle,62.)*min(1.,132./len2)*(1.-smoothstep(230.,1250.,len2));
@@ -45673,10 +45691,11 @@ float lampShadow(int i,vec3 p,vec3 n) {
       scene.add(surface);
       sections.push({ first, last, surface });
     }
-    function updateRoad(t, s) {
+    function updateRoad(t, s, camera) {
       if (!Number.isFinite(s)) return;
-      const from = Math.max(0, Math.floor((s - 121 - start) * steps));
-      const to = Math.min(rows - 1, Math.ceil((s + 121 - start) * steps));
+      const { lo, hi } = rangeForView(s, camera);
+      const from = Math.max(0, Math.floor((lo - start) * steps));
+      const to = Math.min(rows - 1, Math.ceil((hi - start) * steps));
       for (const { first, last, surface } of sections) {
         const a = Math.max(first, from), b = Math.min(last, to);
         surface.visible = a < b;
@@ -45780,10 +45799,10 @@ float lampShadow(int i,vec3 p,vec3 n) {
         prepare(id - outer, budget);
         prepare(id + outer, budget);
       }
-      function update(t, s) {
+      function update(t, s, camera) {
         if (!Number.isFinite(s)) return;
-        ensure(s);
-        const from = Math.floor((s - 121) * steps), to = Math.ceil((s + 121) * steps);
+        const { lo, hi } = rangeForView(s, camera);
+        const from = Math.floor(lo * steps), to = Math.ceil(hi * steps);
         for (const slot2 of slots) {
           const first = slot2.id * span;
           const a = Math.max(0, from - first), b = Math.min(span, to - first);
@@ -45809,6 +45828,7 @@ float lampShadow(int i,vec3 p,vec3 n) {
       };
       update.ensure = ensure;
       update.wind = wind.update;
+      ensure(0);
       update(0, 0);
       return update;
     }
@@ -46481,7 +46501,7 @@ float lampShadow(int i,vec3 p,vec3 n) {
     const T2 = THREE;
     const canvas = document.createElement("canvas");
     canvas.width = 2048;
-    canvas.height = 1536;
+    canvas.height = 1024;
     const g = canvas.getContext("2d");
     g.fillStyle = "#000";
     g.fillRect(0, 0, canvas.width, canvas.height);
@@ -47121,6 +47141,7 @@ float lampShadow(int i,vec3 p,vec3 n) {
  uniform highp sampler2D beamMap;
  float lampPair(vec3 d){
    float f=dot(aim,d);
+   if(f<=.35)return 0.;
    float inv=1./max(1.7,f-.96);
    float x=dot(cross(aim,beamUp),d);
    float y=(dot(beamUp,d)+.19)*inv+.64;
@@ -47159,7 +47180,9 @@ vec3 winterLightingParts(vec3 p,vec3 n,float beamThrough,float air,out float dir
    vec4 L=lamps[i];
    if(L.w<0.)continue;
    vec3 v=L.xyz-p;
-   float rad=dot(v,v)+.1, inv=inversesqrt(rad);
+   float rad=dot(v,v)+.1;
+   if(rad>=1250.)continue;
+   float inv=inversesqrt(rad);
    float vis=mix(clamp(dot(v*inv,n),.0,1.),.92,air);
    float cone=smoothstep(-.05,.8,v.y*inv);
    float k=(.35+.65*cone)*vis*60./(rad+5.)*(1.-smoothstep(230.,1250.,rad));
@@ -50459,16 +50482,14 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
       }
       return false;
     }
-    function run(p, st, t, dt) {
+    function run(p, t, dt, wind, forward, sideFlow, response) {
       const wet = smoothEdge(0.34, 0.97, 1 - p.ice);
-      const u2 = st.u ?? st.speed, wind = min(2.5, (u2 / 21) ** 2), forward = Math.sign(u2);
       const slide = smoothEdge(72e-5, 39e-4, p.bead) * p.mobility * wet;
       const pin = 0.76 + 0.24 * sin(p.phase + 11 * t + 24 * p.x);
       const drift = sin(p.wander + 4.3 * t + p.x * 28) + 0.35 * sin(p.phase * 2 + 10 * t);
       const air = wind * slide * pin;
-      const vx = p.pane ? -0.285 * air * forward : air * (0.08 * p.side - 0.092 * sin(st.beta) + 0.021 * drift);
+      const vx = p.pane ? -0.285 * air * forward : air * (0.08 * p.side - sideFlow + 0.021 * drift);
       const vy = p.pane ? -0.046 * slide + 0.023 * air + 0.018 * drift * slide : -0.04 * slide + (0.134 + 0.018 * drift) * air * forward;
-      const response = 1 - exp(-dt * 12);
       p.vx += (vx - p.vx) * response;
       p.vy += (vy - p.vy) * response;
       p.x += dt * p.vx;
@@ -50501,6 +50522,9 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
       }
       lines.length = n;
       n = 0;
+      if (!patches.length) return;
+      const u2 = st.u ?? st.speed, wind = min(2.5, (u2 / 21) ** 2), forward = Math.sign(u2);
+      const sideFlow = 0.092 * sin(st.beta), response = 1 - exp(-dt * 12);
       for (const p of patches) {
         const age = t - p.start;
         if (age < 0) {
@@ -50509,7 +50533,7 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
         }
         if (age > p.dryAt || !p.pane && wiping && hit(p, lo, hi)) continue;
         p.ice = p.pane ? 0 : 1 - smoothEdge(0.035, 0.5, age);
-        if (p.ice < 0.67) run(p, st, t, dt);
+        if (p.ice < 0.67) run(p, t, dt, wind, forward, sideFlow, response);
         if (p.y < -0.01 || p.y > 0.542 || p.x < (p.pane ? -0.12 : -0.49) || p.x > 1.12) continue;
         patches[n++] = p;
       }
@@ -50569,6 +50593,7 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
   function liveGlass(rubber) {
     const drops = Array.from({ length: glassDropLimit }, () => ({})), trails = Array.from({ length: glassTrailLimit }, () => ({}));
     const grid = new Int32Array(180 * 63);
+    const sweepWindow = blades.map(() => ({ nx: 0, ny: 0, halfSpan: 0 }));
     let seed, airCarry, sprayCarry, dirty, driving, revision = 0;
     const rand = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
     const smooth = (x) => {
@@ -50732,6 +50757,13 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
       const a0 = wiping ? bladePhase(t - dt) : 0, a1 = wiping ? bladePhase(t) : 0;
       const reversing = wiping && cycle >= strokeTime * 0.5 && cycle - dt < strokeTime * 0.5;
       const lo = min(a0, a1), hi = reversing ? 1 : max(a0, a1);
+      if (wiping) for (let k = 0; k < 2; k++) {
+        const w2 = sweepWindow[k], sweep = blades[k].sweep;
+        const mid = (lo + hi) * 0.5 * sweep + bladeCant + bladeRest;
+        w2.nx = -sin(mid);
+        w2.ny = cos(mid);
+        w2.halfSpan = (hi - lo) * 0.5 * sweep;
+      }
       let n = 0;
       for (let i = 0; i < state.threads; i++) {
         const q = trails[i];
@@ -50749,10 +50781,10 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
       for (let i = 0; i < state.count; i++) {
         const p = drops[i], age = t - p.start;
         if (age > 4.8) continue;
-        p.ice = p.snow * (1 - smooth((age - 0.035) / p.freeze));
+        p.ice = age - 0.035 >= p.freeze ? 0 : p.snow * (1 - smooth((age - 0.035) / p.freeze));
         const liquid = 1 - p.ice;
-        const mobile = smooth((p.r - 162e-5) / 252e-5);
-        if (mobile > 0 || p.vy > 5e-5 || p.vy < -5e-5) {
+        if (p.r > 162e-5 || p.vy > 5e-5 || p.vy < -5e-5) {
+          const mobile = smooth((p.r - 162e-5) / 252e-5);
           const force = mobile * pressure * p.gain * smooth((liquid - 0.36) / 0.64);
           const drag = 0.93 + 0.226 * sin(13 * t + p.phase) + 0.173 * sin(128 * p.y + 5 * p.phase);
           const pin = 0.65 * smooth((sin(p.phase + 7 * t + 38 * p.x) - 0.695) * 3.3);
@@ -50768,10 +50800,12 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
           let removed = false;
           for (let k = 0; k < 2; k++) {
             const { pivotX, pivotY, bladeCross, rMin, rMax, sweep } = blades[k];
-            const dx2 = p.x - pivotX, dy2 = p.y - pivotY, r = sqrt(dx2 * dx2 + dy2 * dy2);
+            const dx = p.x - pivotX, dy = p.y - pivotY, r = sqrt(dx * dx + dy * dy);
             if (r < rMin - p.r || r > rMax + p.r) continue;
-            const a = Math.atan2(dy2, dx2) - Math.asin(min(0.999, bladeCross / r)) - bladeCant - bladeRest;
             const contact = 34e-4 / sqrt(max(25e-4, r * r - bladeCross * bladeCross));
+            const w2 = sweepWindow[k];
+            if (r * 0.999 >= bladeCross && abs(w2.nx * dx + w2.ny * dy - bladeCross) > r * (w2.halfSpan + contact) + 1e-10) continue;
+            const a = Math.atan2(dy, dx) - Math.asin(min(0.999, bladeCross / r)) - bladeCant - bladeRest;
             if (a > lo * sweep - contact && a < hi * sweep + contact) {
               rubber.pickup(k, r, p.r);
               collected[k] += (p.r / 25e-4) ** 3;
@@ -50789,8 +50823,8 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
             if (a < 0) continue;
             const b = drops[a];
             if (abs(p.vy) + abs(b.vy) < 0.011) continue;
-            const dx2 = b.x - p.x, dy2 = b.y - p.y;
-            if (dx2 * dx2 + dy2 * dy2 > (b.r + p.r) ** 2 * 0.81) continue;
+            const dx = b.x - p.x, dy = b.y - p.y;
+            if (dx * dx + dy * dy > (b.r + p.r) ** 2 * 0.81) continue;
             const sum = p.r ** 3 + b.r ** 3, f = p.r ** 3 / sum;
             b.x += f * (p.x - b.x);
             b.y += f * (p.y - b.y);
@@ -50803,13 +50837,15 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
           if (merged) continue;
           grid[index] = n;
         }
-        const dx = p.x - p.lastX, dy = p.y - p.lastY, d2 = dx * dx + dy * dy;
-        if (abs(p.vy) > 0.013 && d2 > 36e-4 * 36e-4) {
-          const distance = sqrt(d2);
-          thread(p, t, distance);
-          p.lastX = p.x;
-          p.lastY = p.y;
-          p.r *= 1 - 0.56 * distance;
+        if (abs(p.vy) > 0.013) {
+          const dx = p.x - p.lastX, dy = p.y - p.lastY, d2 = dx * dx + dy * dy;
+          if (d2 > 36e-4 * 36e-4) {
+            const distance = sqrt(d2);
+            thread(p, t, distance);
+            p.lastX = p.x;
+            p.lastY = p.y;
+            p.r *= 1 - 0.56 * distance;
+          }
         }
         if (i !== n) {
           drops[i] = drops[n];
@@ -52516,7 +52552,8 @@ vec4 wipeMarks(vec2 p){
       room.add(a, a.target);
       return a;
     };
-    const lampsInside = [makeSun(1024), makeSun(1024), makeSun(768), makeSun(768)];
+    const lampsInside = [makeSun(1024), makeSun(1024)];
+    if (!endless) lampsInside.push(makeSun(768));
     skipDarkCabinLights(T, c);
     const warm = new T.Color(16756581), cold = new T.Color(16185599);
     c.traverse((o) => {
@@ -52557,7 +52594,7 @@ vec4 wipeMarks(vec2 p){
       for (let i = 0; i < 2; i++) wipers[i].rotation.z = bladeRest + sweepAngle[i] * phase;
       shellQ.setFromEuler(shellAxes.set(state.roadPitch + state.bodyPitch, -body, state.roadRoll + state.bodyRoll, "YXZ"));
       toLocal.copy(shellQ).invert();
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < lampsInside.length; i++) {
         const L = lampsInside[i], lp = sorted[i];
         if (lp.w < 0) {
           L.intensity = 0;
@@ -52580,6 +52617,7 @@ vec4 wipeMarks(vec2 p){
         const fog = lightUniforms.fogLimit.value;
         try {
           lightUniforms.fogLimit.value = 70;
+          updRoad(t, s, back);
           renderer.setRenderTarget(mirrorTarget);
           if (rear === "full") renderer.render(world, back);
           else updForest.renderRear(renderer, back);
@@ -53527,7 +53565,7 @@ void main(){
     };
   }
   var driverCamera = { lean: 1, shake: 1, focal: 18, x: 0, y: 0, forward: 0, pitch: 0 };
-  var speedLens = { enabled: true, start: 75, end: 120, wide: 16 };
+  var speedLens = { enabled: true, start: 25, end: 130, wide: 17 };
   var previewKmh = null;
   var activeFocal = 18;
   function focalAtSpeed(kmh) {
@@ -53713,7 +53751,7 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
     lightUniforms.skyGlow.value = sky;
     lightUniforms.clearing.value = smoothEdge(1, 23, (gladeWidth(s, -1) + gladeWidth(s, 1)) * 0.5);
     world.background = skyBase.setRGB(0.035 + 0.104 * sky, 0.044 + 0.106 * sky, 0.061 + 0.109 * sky);
-    updRoad(t, s);
+    updRoad.ensure?.(s);
     updForest(t, s);
   }
   let roadBlurStrength = 1;
@@ -53741,6 +53779,7 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
     belowDash.quaternion.copy(wc.quaternion).multiply(rotationInv.copy(cam.quaternion).invert());
     belowDash.position.copy(wc.position).sub(offsetEye.copy(cam.position).applyQuaternion(belowDash.quaternion));
     belowDash.visible = !peek;
+    updRoad(t, st.s, wc);
     renderer.setRenderTarget(landscape);
     renderer.render(world, wc);
     belowDash.visible = false;
@@ -55085,7 +55124,7 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
       get("toast").hidden = false;
       toastTimer = setTimeout(() => get("toast").hidden = true, 1650);
     }, setMode = function(m) {
-      nextRear = null;
+      nextRear = nextPhone = null;
       if (mode === "mirrors" && m !== "mirrors") {
         inspectMirror = 0;
         lens();
@@ -55514,7 +55553,10 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
       ensureChevrons?.step?.(car, stepSize);
       put(recycled, car);
       const prevKmh = tracker[2].lensKmh;
-      recycled.lensKmh = driveClamp(recycled.lensKmh, prevKmh - 65 * stepSize, prevKmh + 65 * stepSize);
+      // Smooth the lens only, using the fixed simulation clock. Ease back more slowly under braking.
+        const targetKmh = recycled.lensKmh;
+        const lensSpeed = respond(prevKmh, targetKmh, targetKmh > prevKmh ? 6 : 4, stepSize);
+        recycled.lensKmh = driveClamp(lensSpeed, prevKmh - 65 * stepSize, prevKmh + 65 * stepSize);
       tracker.push(recycled);
     }, stepSimulation = function(input) {
       input = powertrain.tick(input);
@@ -55536,6 +55578,10 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
         return;
       }
       if (!endless && car.distance >= routeLength && !car.crashing) finish();
+    }, presentPhone = function(now) {
+      if (nextPhone !== null && now + 1 < nextPhone) return false;
+      nextPhone = nextPhone === null || now - nextPhone >= phonePeriod - 1 ? now + phonePeriod : nextPhone + phonePeriod;
+      return true;
     }, rearDue = function(now) {
       const hits = poleImpacts.fallen + roadside.motion.fallen + (ensureChevrons?.motion.fallen ?? 0);
       const first = nextRear === null || hits !== previousHits;
@@ -55547,7 +55593,7 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
       interpolate(current, tracker[2], tracker[3], f);
       interpolate(older, tracker[0], tracker[1], f);
       const full = exporting || mode === "mirrors";
-      const rear = full ? "full" : now === null || rearDue(now) ? "lite" : null;
+      const rear = full ? "full" : now === null || capPhone || rearDue(now) ? "lite" : null;
       drawDrive(current, older, rear);
       poleImpacts.presented();
     }, adaptResolution = function(now) {
@@ -55586,14 +55632,20 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
         dirty = true;
       }
       if (mode === "run") {
-        trackFrames(now);
         carry += elapsed;
         while (carry >= stepSize && mode === "run") {
           carry -= stepSize;
           stepSimulation(input);
         }
         audioDrive.sync();
-        if (mode === "run") adaptResolution(now);
+        if (mode === "run") {
+          if (capPhone && !presentPhone(now)) {
+            requestAnimationFrame(animate);
+            return;
+          }
+          trackFrames(now);
+          if (!capPhone) adaptResolution(now);
+        }
         draw(mode === "run" ? sat(carry / stepSize) : 1, now);
         if (showHUD && !car.crashing) refresh();
         dirty = false;
@@ -55737,6 +55789,12 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
       o.nextGear = c.nextGear;
     };
     const iosGame = handheld && (/iPad|iPhone|iPod/.test(navigator.userAgent) || navigator.platform === "MacIntel");
+    const onIPhone = /\biPhone\b/i.test(navigator.userAgent) || navigator.platform === "iPhone";
+    const capPhone = onIPhone && new URLSearchParams(location.search).get("compare") !== "uncapped";
+    if (onIPhone) {
+      document.querySelector("#scalePicker .scaleTitle").textContent = capPhone ? "\u0414\u043E 30 FPS" : "\u0411\u0435\u0437 \u043B\u0438\u043C\u0438\u0442\u0430";
+      get("resolution").setAttribute("aria-label", capPhone ? "\u0420\u0430\u0437\u0440\u0435\u0448\u0435\u043D\u0438\u0435 \u0438\u0433\u0440\u044B \xB7 \u0434\u043E 30 \u043A\u0430\u0434\u0440\u043E\u0432 \u0432 \u0441\u0435\u043A\u0443\u043D\u0434\u0443" : "\u0420\u0430\u0437\u0440\u0435\u0448\u0435\u043D\u0438\u0435 \u0438\u0433\u0440\u044B \xB7 \u0431\u0435\u0437 \u043B\u0438\u043C\u0438\u0442\u0430 \u043A\u0430\u0434\u0440\u043E\u0432");
+    }
     if (iosGame && !document.fullscreenEnabled && !document.webkitFullscreenEnabled) {
       const full = get("full");
       full.title = "\u041A\u0430\u043A \u0438\u0433\u0440\u0430\u0442\u044C \u0431\u0435\u0437 \u043F\u0430\u043D\u0435\u043B\u0435\u0439 Safari";
@@ -56053,7 +56111,8 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
         b.classList.remove("down");
       };
     });
-    const rearPeriod = 1e3 / 30;
+    const rearPeriod = 1e3 / 30, phonePeriod = 1e3 / 30;
+    let nextPhone = null;
     let nextRear = null, previousHits = 0;
     let nFrames = 0, lastBatch = 0, fastBatches = 0;
     async function replayRide(tape, frames, progress, signal) {

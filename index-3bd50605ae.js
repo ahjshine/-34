@@ -56385,7 +56385,7 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.58,str
       };
     }
     const driverCamera = { lean: 1, shake: 1, focal: 18, x: 0, y: 0, forward: 0, pitch: Number(document.getElementById("seatPitch").defaultValue) };
-    const speedLens = { enabled: true, start: 75, end: 120, wide: 16 };
+    const speedLens = { enabled: true, start: 25, end: 130, wide: 17 };
     let previewKmh = null, activeFocal = 18;
     function focalAtSpeed(kmh) {
       const base = driverCamera.focal;
@@ -59862,7 +59862,10 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
           return;
         }
         const prevKmh = tracker[2].lensKmh;
-        recycled.lensKmh = driveClamp(recycled.lensKmh, prevKmh - 65 * stepSize, prevKmh + 65 * stepSize);
+        // Smooth the lens only, using the fixed simulation clock. Ease back more slowly under braking.
+        const targetKmh = recycled.lensKmh;
+        const lensSpeed = respond(prevKmh, targetKmh, targetKmh > prevKmh ? 6 : 4, stepSize);
+        recycled.lensKmh = driveClamp(lensSpeed, prevKmh - 65 * stepSize, prevKmh + 65 * stepSize);
         tracker.push(recycled);
       }, stepSimulation = function(input) {
         input = powertrain.tick(input);
