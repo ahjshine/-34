@@ -82,3 +82,9 @@ crash and finish screens.
 
 Physical phones and controllers, screen readers,
 and every translation have not been verified.
+
+MOBILE PERFORMANCE
+
+The multilingual edition targets 60 FPS on mobile. If you previously
+selected a different frame limit, change it under Display > Graphics.
+Actual frame rates depend on the device and browser.

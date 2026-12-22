@@ -54556,7 +54556,7 @@ vec4 wipeMarks(vec2 p){
         rim.rotation.z = rimFromGrip(angle);
         moveHands(progress, angle, hub, shift.position, state, parkTarget, parkLever.rotation.x);
       }
-      const setDepthBatches = phoneLayout ? null : buildCabinDepthBatches(c, lampsInside);
+      const setDepthBatches = renderer.capabilities.maxVertexUniforms >= 224 ? buildCabinDepthBatches(c, lampsInside) : null;
       function updateCar2(state, rear) {
         if (setDepthBatches) setDepthBatches(rear !== "full");
         const { t, s, x, sorted, body } = state;
@@ -55607,7 +55607,7 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.58,str
  }` }));
       p.frustumCulled = false;
       p.renderOrder = 12;
-      let cursor = 0, dirty = false;
+      let cursor = 0, dirty = false, pendingSpray = 0;
       const carry = [0, 0];
       function verticalSpeed(x, s, vx, vz) {
         const dt = 5e-3;
@@ -55623,7 +55623,7 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.58,str
           while (carry[k] >= 1) {
             carry[k]--;
             const a = 4 * cursor;
-            cursor = (cursor + 1) % slots;
+            cursor = (cursor + 1) % slots; pendingSpray++;
             const x = j[a], y = j[a + 1], z = j[a + 2], dust = j[a + 3] === 0;
             const offset = side * (0.865 + 0.132 * y), forward = 1.48 + 0.65 * x;
             const across = st.v + forward * st.yawRate + side * (1.8 + 4.3 * y + 1.35 * amount);
@@ -55646,14 +55646,24 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.58,str
         const c = cos(st.body), s = sin(st.body);
         const vx = c * st.v + s * st.u, vz = s * st.v - c * st.u;
         uni.carVelocity.value.set(vx, verticalSpeed(st.x, st.s, vx, vz), vz);
-        if (dirty) uploadSpray();
+        if (dirty) uploadSpray(pendingSpray);
       }
-      function uploadSpray() {
+      function uploadSpray(changed = slots) {
+        // Only upload the new entries in the circular buffer. A restore replaces every entry.
+        const count = Math.min(changed, slots);
+        const start = (cursor + slots - count) % slots;
+        const first = Math.min(count, slots - start);
         for (const a of [origins, vectors]) {
-          a.clearUpdateRanges();
-          a.addUpdateRange(0, slots * 4);
+          if (count === slots) {
+            a.clearUpdateRanges();
+            a.addUpdateRange(0, slots * 4);
+          } else {
+            a.addUpdateRange(start * 4, first * 4);
+            if (first < count) a.addUpdateRange(0, (count - first) * 4);
+          }
           a.needsUpdate = true;
         }
+        pendingSpray = 0;
         dirty = false;
       }
       update.checkpoint = () => {
@@ -55673,7 +55683,7 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.58,str
       update.step = step;
       update.reset = () => {
         carry[0] = carry[1] = cursor = 0;
-        launches.fill(0);
+        launches.fill(0); pendingSpray = slots;
         dirty = true;
       };
       return update;
@@ -59950,7 +59960,7 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
           }
         } else if (mode === "crash") {
           carry += elapsed;
-          if (carry >= 1 / 30 || dirty) {
+          if (carry >= (handheld ? 1 / 60 : 1 / 30) || dirty) {
             while (carry >= stepSize) {
               carry -= stepSize;
               stepSimulation(input);
@@ -60058,7 +60068,9 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
       }, presentDue = function(now) {
         if (!frameLimit) return true;
         const gap = 1e3 / frameLimit;
-        if (frameDeadline != null && now + 0.7 < frameDeadline) return false;
+        // Allow for mobile vsync jitter without accumulating drift or skipping a full refresh.
+        const slack = phoneLayout && frameLimit === 60 ? 2.5 : 0.7;
+        if (frameDeadline != null && now + slack < frameDeadline) return false;
         frameDeadline = (frameDeadline == null || now >= frameDeadline + gap ? now : frameDeadline) + gap;
         return true;
       }, titleFrame = function(now) {
@@ -60418,7 +60430,7 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
         }
         const preferred = +readPref("cabinAA", 0);
         applyCabinAA(preferred <= maxAA ? preferred : maxAA >= 2 ? 2 : 0);
-        selectLimit(+readPref("limit", 0));
+        selectLimit(+readPref("limit", phoneLayout ? 60 : 0));
         for (const b of get("fpsLimits").children) b.onclick = () => {
           selectLimit(+b.value);
           writePref("limit", frameLimit);
