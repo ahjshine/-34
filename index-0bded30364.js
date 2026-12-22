@@ -55227,6 +55227,7 @@ uniform vec3 slushTint;
 uniform float slushOn;
 uniform vec4 glows[6];
 uniform mat4 previous,localBeam;
+uniform float roadShutter;
 uniform vec3 eyePos;
 varying vec2 v;
 ${paneLightGLSL}
@@ -55264,7 +55265,7 @@ void main(){
  uv=.5+screen*mix(1.+.04*(rd-.5),factor,actionLens);
  vec4 interior=driverPixel(uv)*(1.-peek);
  vec3 outside=vec3(0.);
- float vel=0.;
+ 
  if(interior.a<.999){
    vec3 dir=normalize((localBeam*vec4(uv*2.-1.,1.,1.)).xyz);
 
@@ -55328,15 +55329,27 @@ void main(){
 
    float z=texture2D(depth,readUV(uv)).r;
    vec4 src=previous*vec4(uv*2.-1.,z*2.-1.,1.);
-   vec2 dv=(src.xy/src.w*.5+.5-uv);
-   vel=length(dv);dv*=min(1.,.049/max(.0001,vel));
-   float jitter=random2((gl_FragCoord.xy+vec2(0.,directFinish*noiseOrigin))+tick*213.)-.5;
-   vec3 smear=vec3(0.);
-   for(int i=0;i<13;i++){
-     float u=(float(i)-6.+jitter)/12.;
-     smear+=sceneRead(tex,clamp(refracted+u*dv,vec2(.0002),vec2(.9998))).rgb;
+   // Preserve the sight line while giving fast, close scenery a longer exposure.
+   vec2 dv=src.xy/max(src.w,.0001)*.5+.5-uv;
+   vec2 radial=(uv-.5)*vec2(2.,1.35);
+   float edge=smoothstep(.12,.91,length(radial));
+   float travel=length(dv);
+   float shutter=roadShutter*mix(.21,1.55,edge);
+   float span=min(travel*shutter,mix(.004,.029,edge)*min(1.,roadShutter));
+   vec3 smear=sceneRead(tex,refracted).rgb;
+   if(span>.00038 && src.w>.0001){
+     vec2 stepUV=dv*(span/max(travel,.00001))*.125;
+     float jitter=random2((gl_FragCoord.xy+vec2(0.,directFinish*noiseOrigin))+tick*213.)-.5;
+     // Four symmetric pairs and a crisp center tap. Never sample the cockpit.
+     vec3 sum=smear*1.6;
+     for(int i=1;i<=4;i++){
+       float weight=1.12-.12*float(i);
+       vec2 offset=stepUV*(float(i)+jitter*.64);
+       sum+=weight*(sceneRead(tex,clamp(refracted+offset,vec2(.0002),vec2(.9998))).rgb+
+                    sceneRead(tex,clamp(refracted-offset,vec2(.0002),vec2(.9998))).rgb);
+     }
+     smear=mix(smear,sum/8.16,smoothstep(.00038,.0011,span));
    }
-   smear/=13.;
    outside=overBody(smear,refracted);
 
    float streak=clamp(drops.z*.71-drops.y*.68,.0,1.3);
@@ -56445,7 +56458,7 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.58,str
     const fx = new T.Scene(), eyeQuad = new T.OrthographicCamera(-1, 1, 1, -1, 0, 2);
     const lensInputs = ["barrel", "fringe", "edgeBlur"].map((name) => document.getElementById(name));
     const lensDefaults = lensInputs.map((input) => Number(input.defaultValue));
-    const u = { readRows: { value: new T.Vector4(1, 0, 0, h) }, noiseOrigin: { value: 0 }, actionLens: { value: 0 }, fringe: { value: 0 }, softEdge: { value: 0 }, previous: { value: new T.Matrix4() }, localBeam: { value: new T.Matrix4() }, eyePos: { value: cam.position }, tex: { value: landscape.texture }, inside: { value: cockpit.texture }, depth: { value: landscape.depthTexture }, tick: { value: 0 }, view: { value: 0 }, peek: { value: 0 }, spray: { value: new T.Vector2() }, glows: { value: Array.from({ length: 6 }, () => new T.Vector4()) } };
+    const u = { readRows: { value: new T.Vector4(1, 0, 0, h) }, noiseOrigin: { value: 0 }, actionLens: { value: 0 }, fringe: { value: 0 }, softEdge: { value: 0 }, roadShutter: { value: 0 }, previous: { value: new T.Matrix4() }, localBeam: { value: new T.Matrix4() }, eyePos: { value: cam.position }, tex: { value: landscape.texture }, inside: { value: cockpit.texture }, depth: { value: landscape.depthTexture }, tick: { value: 0 }, view: { value: 0 }, peek: { value: 0 }, spray: { value: new T.Vector2() }, glows: { value: Array.from({ length: 6 }, () => new T.Vector4()) } };
     u.sensorCrop = { value: new T.Vector2(1, 1) };
     u.rallyFlash = { value: 0 };
     u.eyelids = { value: 0 };
@@ -56685,6 +56698,8 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
       updateShadows(st);
       handShutter.begin(st, prior);
       updateCar(st, rear);
+      // Camera history spans two 120 Hz physics steps, independent of display FPS.
+      u.roadShutter.value = roadBlurStrength * T.MathUtils.smoothstep(Math.abs(st.speed), 3, 28);
       u.tick.value = t;
       u.view.value = st.look + userYaw;
       u.peek.value = +peek;
@@ -56707,6 +56722,7 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
       if (!peek) flushFilm(t);
       captureLens(fx, cockpit.width, cockpit.sensorHeight || cockpit.height, crop);
     }
+    let roadBlurStrength = 1;
     function drawDrive(st, prior, rear = "lite", exporting = false) {
       const saved = detail;
       if (exporting) detail = originalDetail;
@@ -61253,7 +61269,7 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
       const winterUI = (()=>{
       const modern=true;
       const lang=()=>modern?northLocale.langCode():'ru';
-      const lex={ Tabs:'Вкладки',Links:'Ссылки',
+      const lex={ 'Motion blur':'Размытие в движении|Bewegungsunschärfe|Flou de mouvement|Desenfoque de movimiento|Desfoque de movimento|ضبابية الحركة|モーションブラー|动态模糊', Tabs:'Вкладки',Links:'Ссылки',
        Race:'Заезд|Rennen|Course|Carrera|Corrida|سباق|レース|比赛',
        Vehicle:'Авто|Fahrzeug|Véhicule|Vehículo|Carro|السيارة|車両|车辆',
        Controls:'Управление|Steuerung|Commandes|Controles|Controles|التحكم|操作|操控',
@@ -61316,7 +61332,7 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
       }
 
       const key='severny.interface.v2',signal=modern?lifetime.signal:undefined;
-      const defaults={size:100,safe:90,bright:100,contrast:false,motion:matchMedia('(prefers-reduced-motion: reduce)').matches,voice:false,captions:false,sub:100,plate:85,sfx:24,hudSize:100,fade:95,swap:false,speed:true,route:true,hints:true,glyph:0,bindings:{}};
+      const defaults={size:100,safe:90,blur:55,bright:100,contrast:false,motion:matchMedia('(prefers-reduced-motion: reduce)').matches,voice:false,captions:false,sub:100,plate:85,sfx:24,hudSize:100,fade:95,swap:false,speed:true,route:true,hints:true,glyph:0,bindings:{}};
       let prefs={...defaults},failed=false;
       try{prefs={...defaults,...JSON.parse(localStorage.getItem(key)||'{}')}}catch{failed=true}
       const shell=document.createElement('section'),confirmBox=document.createElement('dialog'),body=document.body;
@@ -61357,6 +61373,7 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
       function apply(){
        const r=document.documentElement.style;
        for(const [k,v] of Object.entries({'ui-scale':prefs.size/100,'safe':(100-prefs.safe)/2+'%','bright':prefs.bright/100,'hud-zoom':prefs.hudSize/100,'hud-fade':prefs.fade/100,'sub-zoom':prefs.sub/100,'sub-alpha':prefs.plate/100}))r.setProperty('--'+k,v);
+       roadBlurStrength=prefs.motion?0:Math.max(0,Math.min(100,prefs.blur))/55;
        for(const p of ['contrast','motion','swap'])body.classList.toggle('w-'+p,!!prefs[p]);
        for(const p of ['speed','route','hints'])body.classList.toggle('no-'+p,!prefs[p]);
        shell.classList.toggle('small',compact());shell.classList.toggle('large',prefs.size>=145);shell.dir=lang()==='ar'?'rtl':'ltr';
@@ -61466,7 +61483,7 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
         const chooseButtons=(title,id)=>{let opts=[...get(id).children].filter(x=>!x.disabled);return choice(title,opts.map(b=>b.textContent.trim()),Math.max(0,opts.findIndex(e=>e.getAttribute('aria-pressed')==='true')),i=>opts[i].click())};
         const resolutions=modern?[...new Set([50,60,70,80,90,100,+get('renderScale').value])].sort((a,b)=>a-b):[];
         return [
-         group('Graphics','screen',()=>[...(!get('full').hidden?[act('Full screen',fullscreen,W(document.fullscreenElement||document.webkitFullscreenElement?'On':'Off'))]:[]),pref('Brightness','bright',60,150),...(modern?[choice('Render scale',resolutions.map(n=>n+'%'),resolutions.indexOf(+get('renderScale').value),i=>resolution(resolutions[i])),chooseButtons('Frame limit','fpsLimits'),chooseButtons('Cabin anti-aliasing','cabinAA')]:mode==='ready'?[choice('Resolution',[...graphicsSelect.options].map(o=>o.text),graphicsSelect.selectedIndex,i=>resolution(graphicsSelect.options[i].value))]:[]),reset(['bright'])]),
+         group('Graphics','screen',()=>[...(!get('full').hidden?[act('Full screen',fullscreen,W(document.fullscreenElement||document.webkitFullscreenElement?'On':'Off'))]:[]),pref('Brightness','bright',60,150),pref('Motion blur','blur',0,100,5),...(modern?[choice('Render scale',resolutions.map(n=>n+'%'),resolutions.indexOf(+get('renderScale').value),i=>resolution(resolutions[i])),chooseButtons('Frame limit','fpsLimits'),chooseButtons('Cabin anti-aliasing','cabinAA')]:mode==='ready'?[choice('Resolution',[...graphicsSelect.options].map(o=>o.text),graphicsSelect.selectedIndex,i=>resolution(graphicsSelect.options[i].value))]:[]),reset(['bright','blur'])]),
          accessibilityGroup(),
          group('HUD','hud',()=>[toggle('HUD',showHUD,btn('hidehud')),pref('Size','hudSize',75,150),pref('Opacity','fade',40,100),choice('Position',[W('Left side'),W('Right side')],+prefs.swap,v=>{prefs.swap=!!v;save()}),check('Speed','speed'),check('Route','route'),check('Hints','hints'),reset(['hudSize','fade','swap','speed','route','hints'])])
         ]
@@ -61595,6 +61612,7 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
        const sel=selected(),focus=shell.querySelector('.chosen');
        const notes={
         'Graphics':'Adjust the scene and rendering quality.',
+        'Motion blur':prefs.motion?'Reduce motion is on. Turn it off in Accessibility to enable blur.':'Blurs passing scenery at speed. Set to 0% to turn it off.',
         'Camera':'Adjust your view from the driver’s seat.',
         'Brightness':'Change how bright the road and cockpit appear.',
         'Render scale':'Lower the resolution to improve frame rate.',

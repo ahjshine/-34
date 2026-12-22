@@ -95,3 +95,9 @@ Tap the circular arrow in the upper right to restart the current course
 with the same car setup. This clears the current run immediately.
 On narrow screens, the handbrake sits above the pedals and manual shift
 buttons sit above the steering arrows.
+
+MOTION BLUR
+
+Display > Graphics > Motion blur adjusts the streaking of passing scenery.
+The default is 55%. Set it to 0% to turn it off. Reduce motion under
+Accessibility overrides this setting while enabled.
