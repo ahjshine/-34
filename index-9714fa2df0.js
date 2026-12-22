@@ -46354,7 +46354,7 @@ function mobileVisibility(scene, groups, casters) {
         }
         function place(kind, s, side, x, r, h2, shade, y = 0.34) {
           const angle = rand() * tau;
-          let distance = x + (kind === 9 ? 0 : setback(side));
+          let distance = Math.max(kind === 9 ? trackHalfWidth + 1.55 : trackHalfWidth + 1.85, x + (kind === 9 ? 0 : setback(side) + trackTreeOffset));
           if (waveBlock) {
             const m = trackDistance(s);
             if (!waveStand(m, side, distance)) return;
@@ -46386,7 +46386,7 @@ function mobileVisibility(scene, groups, casters) {
                 off += side * gap * (0.93 + 0.26 * spread);
               }
               if (surface) ground = surface(s, off);
-              const edge = ground ? ground.edge : 4.86 + widening(s, side);
+              const edge = ground ? ground.edge : trackHalfWidth + widening(s, side);
               if (Math.abs(off) - edge < gap + open * pick * 3.2) return;
             }
           }
@@ -46800,7 +46800,7 @@ function mobileVisibility(scene, groups, casters) {
        float delta=s-wideCentre;
        float w=clamp((halfSpan-abs(delta)-(delta<0.?26.:8.))/48.,0.,1.);
        extra=widening*w*w*w*(10.+w*(6.*w-15.));
-       x*=1.+extra/4.86;
+       x*=1.+extra/${halfWidth.toFixed(2)};
      }
      if(s<windOrigin-1.8||s>windOrigin+81.8||abs(x)>${(halfWidth + 0.42).toFixed(2)}+extra||life<.0005){
        gl_Position=vec4(3.,3.,1.,1.);layers=vec4(0.);offset=vec2(0.);return;
@@ -46934,7 +46934,7 @@ function mobileVisibility(scene, groups, casters) {
  }
 `;
     function buildRoad(THREE, scene, roadX2, lightUniforms2, widening = outerWidening) {
-      const halfWidth = 4.86;
+      const halfWidth = trackHalfWidth;
       const streaming = typeof endless !== "undefined" && endless;
       const start = -136, steps = 7, rows = streaming ? 0 : (worldEnd - start) * steps + 1;
       let state = 2135587861;
@@ -48822,17 +48822,623 @@ function mobileVisibility(scene, groups, casters) {
       updateArms.parts = arms.flatMap(({ hand: hand2, jacket }) => [hand2, jacket]);
       return updateArms;
     }
+
+    // ── Iconic Rally Tracks Catalog (track, surrounding trees & lights only) ──
+    const RALLY_TRACKS = [
+      {
+        id: "turini",
+        name: "Col de Turini",
+        location: "Monte Carlo, France",
+        surface: "Icy alpine pass · narrow switchbacks",
+        lighting: "Alpine blue-white & warm sodium",
+        halfWidth: 4.30,
+        lampSpacing: 38,
+        lampRatio: 0.48,
+        lampA: [0.78, 0.89, 1.04],
+        lampB: [1.52, 0.72, 0.22],
+        fogA: [0.80, 0.91, 1.08],
+        fogB: [1.58, 0.70, 0.21],
+        bulbA: [7.6, 8.6, 10.2],
+        bulbB: [12.4, 5.8, 1.9],
+        skyTint: [0.78, 0.90, 1.18],
+        skyBase: 0.44,
+        treeOffset: -0.45,
+        sectorL: 720,
+        sectorD: 790,
+        climbPerSector: 0,
+        sectors: [
+          {
+            turns: [[0.06, 0.20, 1.15, 0.75], [0.23, 0.39, -1.28, 0.85], [0.43, 0.59, 1.24, 0.82], [0.64, 0.79, -1.18, 0.78], [0.84, 0.96, 0, 0.3]],
+            heights: [[0.30, 11.5], [0.62, 4.2]],
+            openings: [{ side: -1, centre: 0.48, span: 68, width: 14 }]
+          },
+          {
+            turns: [[0.05, 0.19, -1.22, 0.80], [0.22, 0.36, 1.32, 0.88], [0.40, 0.53, -0.46, 0.40], [0.56, 0.73, 1.30, 0.86], [0.78, 0.95, 0, 0.25]],
+            heights: [[0.34, 15.0], [0.70, 6.5]],
+            openings: [{ side: 1, centre: 0.32, span: 75, width: 16 }]
+          },
+          {
+            turns: [[0.06, 0.21, 1.26, 0.84], [0.25, 0.42, -1.34, 0.90], [0.46, 0.60, 1.12, 0.72], [0.64, 0.80, -1.25, 0.85], [0.83, 0.96, 0, 0.2]],
+            heights: [[0.28, -9.0], [0.66, 3.8]],
+            glade: { centre: 0.52, span: 64, width: 13 }
+          },
+          {
+            turns: [[0.07, 0.22, -1.14, 0.70], [0.26, 0.40, 1.24, 0.80], [0.44, 0.61, -1.30, 0.88], [0.65, 0.81, 1.16, 0.74], [0.85, 0.96, 0, 0.25]],
+            heights: [[0.36, -6.5], [0.68, -11.5]],
+            openings: [{ side: -1, centre: 0.68, span: 70, width: 15 }]
+          }
+        ]
+      },
+      {
+        id: "ouninpohja",
+        name: "Ouninpohja",
+        location: "Rally Finland",
+        surface: "Fast flowing snow · big blind crests",
+        lighting: "Nordic twilight white & pale amber",
+        halfWidth: 5.20,
+        lampSpacing: 52,
+        lampRatio: 0.34,
+        lampA: [0.86, 0.93, 1.04],
+        lampB: [1.34, 0.82, 0.38],
+        fogA: [0.88, 0.95, 1.06],
+        fogB: [1.40, 0.80, 0.35],
+        bulbA: [8.3, 8.9, 9.8],
+        bulbB: [10.8, 6.6, 3.0],
+        skyTint: [0.84, 0.96, 1.15],
+        skyBase: 0.50,
+        treeOffset: 0.35,
+        sectorL: 720,
+        sectorD: 738,
+        climbPerSector: 0,
+        sectors: [
+          {
+            turns: [[0.08, 0.25, 0.68, 0.60], [0.30, 0.49, -0.78, 0.72], [0.54, 0.71, 0.72, 0.64], [0.78, 0.94, 0, 0.25]],
+            heights: [[0.33, 14.0], [0.66, -2.5]],
+            hill: { peak: 20.5, summit: 0.48 },
+            openings: [{ side: 1, centre: 0.52, span: 65, width: 12 }]
+          },
+          {
+            turns: [[0.06, 0.24, -0.62, 0.55], [0.31, 0.50, 0.86, 0.78], [0.55, 0.74, -0.68, 0.62], [0.80, 0.95, 0, 0.20]],
+            heights: [[0.34, 8.0], [0.68, -6.5]],
+            glade: { centre: 0.46, span: 108, width: 20 }
+          },
+          {
+            turns: [[0.07, 0.22, 0.80, 0.72], [0.28, 0.46, -0.58, 0.50], [0.52, 0.68, 0.90, 0.80], [0.76, 0.94, 0, 0.30]],
+            heights: [[0.32, 16.5], [0.66, -4.0]],
+            hill: { peak: 22.0, summit: 0.42 },
+            openings: [{ side: -1, centre: 0.38, span: 72, width: 14 }]
+          },
+          {
+            turns: [[0.09, 0.28, -0.74, 0.65], [0.34, 0.53, 0.66, 0.58], [0.58, 0.75, -0.82, 0.75], [0.81, 0.95, 0, 0.20]],
+            heights: [[0.35, -7.5], [0.67, 10.5]],
+            hill: { peak: 17.5, summit: 0.58 },
+            openings: [{ side: 1, centre: 0.66, span: 68, width: 13 }]
+          }
+        ]
+      },
+      {
+        id: "fafe",
+        name: "Fafe",
+        location: "Rally Portugal",
+        surface: "Flowing hillside · iconic crest jump",
+        lighting: "Warm golden amber & tungsten white",
+        halfWidth: 4.95,
+        lampSpacing: 46,
+        lampRatio: 0.64,
+        lampA: [0.95, 0.90, 0.82],
+        lampB: [1.62, 0.74, 0.20],
+        fogA: [0.96, 0.91, 0.84],
+        fogB: [1.68, 0.72, 0.19],
+        bulbA: [9.0, 8.5, 7.6],
+        bulbB: [13.0, 5.9, 1.7],
+        skyTint: [1.14, 0.92, 0.76],
+        skyBase: 0.46,
+        treeOffset: 0.55,
+        sectorL: 720,
+        sectorD: 746,
+        climbPerSector: 0,
+        sectors: [
+          {
+            turns: [[0.06, 0.21, 0.84, 0.72], [0.27, 0.45, -0.92, 0.78], [0.50, 0.66, 0.64, 0.52], [0.71, 0.83, -0.86, 0.72], [0.86, 0.96, 0, 0.20]],
+            heights: [[0.34, 9.5], [0.66, -4.5]],
+            glade: { centre: 0.48, span: 96, width: 19 }
+          },
+          {
+            turns: [[0.08, 0.24, -0.76, 0.68], [0.31, 0.46, 0.34, 0.30], [0.50, 0.68, 0.95, 0.82], [0.74, 0.93, 0, 0.25]],
+            heights: [[0.30, 12.0], [0.68, -3.5]],
+            hill: { peak: 21.5, summit: 0.52 },
+            glade: { centre: 0.54, span: 112, width: 22 }
+          },
+          {
+            turns: [[0.06, 0.23, 0.98, 0.85], [0.28, 0.46, -0.88, 0.74], [0.51, 0.67, 0.92, 0.80], [0.72, 0.85, -0.72, 0.60], [0.87, 0.96, 0, 0.20]],
+            heights: [[0.34, -8.5], [0.68, 7.5]],
+            openings: [{ side: -1, centre: 0.34, span: 78, width: 16 }, { side: 1, centre: 0.72, span: 68, width: 15 }]
+          },
+          {
+            turns: [[0.07, 0.24, -0.82, 0.70], [0.29, 0.47, 0.88, 0.76], [0.52, 0.70, -0.94, 0.80], [0.76, 0.94, 0, 0.25]],
+            heights: [[0.32, 11.0], [0.66, -6.0]],
+            hill: { peak: 16.0, summit: 0.45 },
+            glade: { centre: 0.38, span: 90, width: 18 }
+          }
+        ]
+      },
+      {
+        id: "acropolis",
+        name: "Acropolis / Argolis",
+        location: "Greece",
+        surface: "Technical rocky stage · wide clearings",
+        lighting: "Warm sodium-amber & ivory white",
+        halfWidth: 4.55,
+        lampSpacing: 48,
+        lampRatio: 0.70,
+        lampA: [0.96, 0.92, 0.82],
+        lampB: [1.66, 0.70, 0.16],
+        fogA: [0.98, 0.93, 0.82],
+        fogB: [1.72, 0.68, 0.16],
+        bulbA: [9.0, 8.6, 7.4],
+        bulbB: [13.4, 5.5, 1.4],
+        skyTint: [1.18, 0.94, 0.72],
+        skyBase: 0.45,
+        treeOffset: 1.10,
+        sectorL: 720,
+        sectorD: 784,
+        climbPerSector: 0,
+        sectors: [
+          {
+            turns: [[0.06, 0.20, -1.16, 0.68], [0.24, 0.39, 1.24, 0.74], [0.43, 0.57, -1.12, 0.64], [0.61, 0.77, 1.26, 0.78], [0.82, 0.95, 0, 0.20]],
+            heights: [[0.33, 13.5], [0.66, -5.0]],
+            glade: { centre: 0.46, span: 120, width: 21 }
+          },
+          {
+            turns: [[0.05, 0.18, 1.22, 0.72], [0.22, 0.38, -1.28, 0.80], [0.42, 0.55, 1.08, 0.60], [0.59, 0.75, -1.24, 0.76], [0.80, 0.95, 0, 0.22]],
+            heights: [[0.28, -10.5], [0.64, 9.0]],
+            openings: [{ side: 1, centre: 0.30, span: 85, width: 18 }, { side: -1, centre: 0.72, span: 90, width: 20 }]
+          },
+          {
+            turns: [[0.06, 0.21, -1.26, 0.76], [0.25, 0.40, 1.14, 0.66], [0.45, 0.62, -1.30, 0.82], [0.66, 0.81, 1.18, 0.70], [0.85, 0.96, 0, 0.20]],
+            heights: [[0.35, 15.0], [0.70, 3.0]],
+            hill: { peak: 19.0, summit: 0.50 },
+            glade: { centre: 0.60, span: 110, width: 22 }
+          },
+          {
+            turns: [[0.07, 0.22, 1.12, 0.64], [0.26, 0.42, -1.20, 0.72], [0.46, 0.60, 1.22, 0.74], [0.64, 0.80, -1.16, 0.68], [0.84, 0.96, 0, 0.20]],
+            heights: [[0.32, -8.0], [0.66, -12.5]],
+            glade: { centre: 0.42, span: 100, width: 18 }
+          }
+        ]
+      },
+      {
+        id: "sweetlamb",
+        name: "Sweet Lamb",
+        location: "Wales, GB",
+        surface: "Fast forest bowl · tight rhythm bends",
+        lighting: "Misty slate-white & muted fog-amber",
+        halfWidth: 4.70,
+        lampSpacing: 44,
+        lampRatio: 0.42,
+        lampA: [0.80, 0.88, 0.96],
+        lampB: [1.32, 0.76, 0.36],
+        fogA: [0.82, 0.90, 0.98],
+        fogB: [1.36, 0.74, 0.34],
+        bulbA: [7.5, 8.2, 8.9],
+        bulbB: [10.8, 6.2, 2.8],
+        skyTint: [0.76, 0.94, 1.00],
+        skyBase: 0.66,
+        treeOffset: -0.20,
+        sectorL: 720,
+        sectorD: 752,
+        climbPerSector: 0,
+        sectors: [
+          {
+            turns: [[0.06, 0.23, 0.88, 0.82], [0.27, 0.45, -1.04, 0.88], [0.49, 0.63, 1.12, 0.90], [0.68, 0.82, -0.96, 0.80], [0.85, 0.96, 0, 0.28]],
+            heights: [[0.30, -9.5], [0.66, 8.5]],
+            openings: [{ side: -1, centre: 0.56, span: 55, width: 10 }]
+          },
+          {
+            turns: [[0.05, 0.20, -1.08, 0.86], [0.24, 0.42, 0.94, 0.80], [0.46, 0.65, -1.16, 0.92], [0.69, 0.83, 0.88, 0.76], [0.86, 0.96, 0, 0.25]],
+            heights: [[0.34, 10.5], [0.68, -7.5]],
+            hill: { peak: 15.5, summit: 0.46 }
+          },
+          {
+            turns: [[0.07, 0.24, 0.78, 0.70], [0.29, 0.44, 0.44, 0.42], [0.48, 0.64, -1.18, 0.90], [0.68, 0.84, 1.02, 0.84], [0.87, 0.96, 0, 0.25]],
+            heights: [[0.32, -11.0], [0.68, 6.5]],
+            glade: { centre: 0.48, span: 72, width: 13 }
+          },
+          {
+            turns: [[0.06, 0.22, -0.96, 0.80], [0.26, 0.43, 1.10, 0.86], [0.48, 0.64, -0.90, 0.74], [0.68, 0.82, 1.06, 0.84], [0.85, 0.96, 0, 0.25]],
+            heights: [[0.35, 9.0], [0.68, -8.5]],
+            openings: [{ side: 1, centre: 0.36, span: 58, width: 11 }]
+          }
+        ]
+      },
+      {
+        id: "mikawa",
+        name: "Mikawa",
+        location: "Rally Japan",
+        surface: "Narrow touge · dense enclosing forest",
+        lighting: "Crisp fluorescent white & vermilion-amber",
+        halfWidth: 4.15,
+        lampSpacing: 34,
+        lampRatio: 0.44,
+        lampA: [0.84, 0.94, 1.00],
+        lampB: [1.62, 0.56, 0.24],
+        fogA: [0.86, 0.96, 1.02],
+        fogB: [1.68, 0.54, 0.22],
+        bulbA: [8.4, 9.3, 9.8],
+        bulbB: [13.2, 4.4, 1.9],
+        skyTint: [0.80, 0.86, 1.08],
+        skyBase: 0.42,
+        treeOffset: -0.55,
+        sectorL: 720,
+        sectorD: 794,
+        climbPerSector: 0,
+        sectors: [
+          {
+            turns: [[0.05, 0.16, 1.24, 0.82], [0.19, 0.32, -1.32, 0.88], [0.35, 0.47, 1.26, 0.84], [0.50, 0.63, -1.30, 0.86], [0.66, 0.79, 1.22, 0.80], [0.83, 0.96, 0, 0.25]],
+            heights: [[0.32, 7.5], [0.66, -4.5]]
+          },
+          {
+            turns: [[0.05, 0.17, -1.26, 0.84], [0.20, 0.33, 1.34, 0.90], [0.36, 0.49, -0.42, 0.38], [0.52, 0.65, -1.28, 0.86], [0.68, 0.81, 1.24, 0.82], [0.84, 0.96, 0, 0.22]],
+            heights: [[0.30, -8.5], [0.64, 9.5]]
+          },
+          {
+            turns: [[0.06, 0.18, 1.30, 0.86], [0.21, 0.34, -1.26, 0.84], [0.37, 0.50, 1.32, 0.88], [0.53, 0.66, -1.22, 0.80], [0.69, 0.81, 1.28, 0.86], [0.84, 0.96, 0, 0.25]],
+            heights: [[0.34, 11.0], [0.68, -6.0]]
+          },
+          {
+            turns: [[0.05, 0.17, -1.22, 0.80], [0.20, 0.33, 1.28, 0.84], [0.36, 0.48, -1.32, 0.88], [0.51, 0.64, 1.20, 0.78], [0.67, 0.80, -1.26, 0.84], [0.84, 0.96, 0, 0.22]],
+            heights: [[0.32, -6.5], [0.66, 6.0]]
+          }
+        ]
+      },
+      {
+        id: "pikespeak",
+        name: "Pikes Peak Hill Climb",
+        location: "Colorado, USA",
+        surface: "Wide sweepers · opening alpine treeline",
+        lighting: "High-altitude icy white & sky-blue glow",
+        halfWidth: 5.35,
+        lampSpacing: 56,
+        lampRatio: 0.22,
+        lampA: [0.90, 0.95, 1.08],
+        lampB: [1.18, 0.92, 0.68],
+        fogA: [0.92, 0.97, 1.12],
+        fogB: [1.22, 0.90, 0.65],
+        bulbA: [8.8, 9.3, 10.6],
+        bulbB: [9.8, 7.6, 5.4],
+        skyTint: [0.74, 0.90, 1.26],
+        skyBase: 0.34,
+        treeOffset: 0.60,
+        sectorL: 720,
+        sectorD: 752,
+        climbPerSector: 24,
+        altGlade: true,
+        sectors: [
+          {
+            turns: [[0.07, 0.24, 0.74, 0.70], [0.30, 0.49, -0.82, 0.75], [0.54, 0.71, 0.80, 0.72], [0.77, 0.94, 0, 0.25]],
+            heights: [[0.33, 9.0], [0.67, 18.0]],
+            openings: [{ side: -1, centre: 0.50, span: 65, width: 10 }]
+          },
+          {
+            turns: [[0.06, 0.22, -0.92, 0.78], [0.27, 0.45, 0.98, 0.82], [0.50, 0.67, -0.96, 0.80], [0.73, 0.93, 0, 0.25]],
+            heights: [[0.34, 11.0], [0.68, 20.5]],
+            glade: { centre: 0.50, span: 110, width: 16 }
+          },
+          {
+            turns: [[0.06, 0.20, 1.08, 0.84], [0.24, 0.41, -1.16, 0.88], [0.46, 0.62, 1.12, 0.85], [0.66, 0.82, -1.04, 0.82], [0.85, 0.96, 0, 0.25]],
+            heights: [[0.32, 12.5], [0.66, 22.0]],
+            glade: { centre: 0.48, span: 135, width: 24 }
+          },
+          {
+            turns: [[0.07, 0.23, -1.04, 0.80], [0.28, 0.46, 1.02, 0.78], [0.52, 0.70, -0.92, 0.74], [0.76, 0.94, 0, 0.22]],
+            heights: [[0.34, 9.5], [0.68, 17.5]],
+            glade: { centre: 0.52, span: 145, width: 28 }
+          }
+        ]
+      }
+    ];
+    function parseTrackHash(hash) {
+      const m = /^#track=([a-z0-9]+)&mode=(loop|endless)(?:&seed=([0-9a-f]{8}))?$/i.exec(hash || "");
+      if (!m) return null;
+      const def = RALLY_TRACKS.find((t) => t.id === m[1].toLowerCase());
+      if (!def) return null;
+      return { def, mode: m[2].toLowerCase(), seed: m[3] ? parseInt(m[3], 16) : null };
+    }
+    function buildStagePreviewPath(def, width = 300, height = 56) {
+      const L = def.sectorL || 720, count = def.sectors.length;
+      const xs = [], ys = [];
+      let x = 0, elev = 0;
+      const steps = 28;
+      for (let i = 0; i < count; i++) {
+        const sec = def.sectors[i];
+        const raw = sec.turns.map(([a, b, k]) => ({ a: a * L, b: b * L, k }));
+        let prev = 0, sx = x, end = 0;
+        const placed = raw.map((t, j) => {
+          const bx = sx + prev * (t.a - end);
+          const slope = j === raw.length - 1 ? 0 : t.k * 0.34;
+          const out = { a: t.a, b: t.b, prev, slope, delta: slope - prev, x: bx };
+          sx = bx + (t.b - t.a) * 0.5 * (prev + slope);
+          prev = slope;
+          end = t.b;
+          return out;
+        });
+        for (let k = 0; k < steps; k++) {
+          const s = k / steps * L;
+          let px = sx;
+          for (const t of placed) {
+            if (s <= t.a) { px = t.x + (s - t.a) * t.prev; break; }
+            if (s < t.b) {
+              const l = t.b - t.a, u = (s - t.a) / l;
+              px = t.x + t.prev * (s - t.a) + 0.5 * t.delta * l * (u - Math.sin(Math.PI * u) / Math.PI);
+              break;
+            }
+          }
+          xs.push(px);
+          const f = k / steps;
+          const pts = [[0, def.climbPerSector ? i * def.climbPerSector : 0], ...(sec.heights || []).map(([u, hy]) => [u, (def.climbPerSector ? i * def.climbPerSector : 0) + hy]), [1, def.climbPerSector ? (i + 1) * def.climbPerSector : 0]];
+          let j = 0;
+          while (j < pts.length - 2 && f >= pts[j + 1][0]) j++;
+          const [u0, y0] = pts[j], [u1, y1] = pts[j + 1];
+          const tt = Math.max(0, Math.min(1, (f - u0) / Math.max(1e-4, u1 - u0)));
+          const sm = tt * tt * tt * (10 + tt * (6 * tt - 15));
+          ys.push(y0 + (y1 - y0) * sm);
+        }
+        x = sx;
+        elev += def.climbPerSector || 0;
+      }
+      xs.push(xs[0]); ys.push(ys[0]);
+      const lo = Math.min(...xs), hi = Math.max(...xs), spanX = Math.max(1, hi - lo);
+      const loY = Math.min(...ys), hiY = Math.max(...ys), spanY = Math.max(1, hiY - loY);
+      const roadPath = xs.map((v, i) => (i ? "L" : "M") + (10 + (width - 20) * i / (xs.length - 1)).toFixed(1) + " " + (8 + (height - 20) * (v - lo) / spanX).toFixed(1)).join("");
+      const elevPath = ys.map((v, i) => (i ? "L" : "M") + (10 + (width - 20) * i / (ys.length - 1)).toFixed(1) + " " + (height - 4 - 10 * (v - loY) / spanY).toFixed(1)).join("");
+      return { roadPath, elevPath, startY: (8 + (height - 20) * (xs[0] - lo) / spanX).toFixed(1), endY: (8 + (height - 20) * (xs.at(-1) - lo) / spanX).toFixed(1) };
+    }
+    function createCustomRally(def, trackMode, seedVal) {
+      const L = def.sectorL || 720, D = def.sectorD || 750, S = def.sectors.length;
+      const isLoop = trackMode === "loop";
+      const cache = new Map();
+      let hot = null;
+      const n = 4 * L + 1;
+      const fixed = new Float64Array(n), swing = new Float64Array(n), dyz = new Float64Array(n);
+      function noise(i, k) {
+        let h2 = (seedVal ^ Math.imul(i, 2654435761) ^ Math.imul(k, 1663821227)) >>> 0;
+        h2 = Math.imul(h2 ^ h2 >>> 16, 2146121005);
+        h2 = Math.imul(h2 ^ h2 >>> 15, 2221713035);
+        return ((h2 ^ h2 >>> 16) >>> 0) / 4294967296;
+      }
+      const edgeX = (i) => {
+        if (i <= 0 || isLoop) return -6;
+        return noise(i, 8) * 18 - 15;
+      };
+      const edgeY = (i) => {
+        if (i <= 0) return 0;
+        if (isLoop) return 0;
+        if (def.climbPerSector) return i * def.climbPerSector;
+        return noise(i, 9) * 10 - 5;
+      };
+      const index = (s) => Math.max(0, Math.floor(s / L));
+      function build(i) {
+        const baseIdx = ((i % S) + S) % S;
+        const tpl = def.sectors[baseIdx];
+        const lap = Math.floor(i / S);
+        const vary = !isLoop && i >= S;
+        const flip = vary && noise(i, 17) < 0.45 ? -1 : 1;
+        const start = i * L, base = i * D, x0 = edgeX(i), y0 = edgeY(i), y1 = edgeY(i + 1);
+        const turns = tpl.turns.map(([aF, bF, kNorm, bank], j) => {
+          const jitter = vary ? (noise(i, 40 + j) - 0.5) * 0.018 : 0;
+          const a = start + Math.max(0.03, Math.min(0.92, aF + jitter)) * L;
+          const b = start + Math.max(0.06, Math.min(0.97, bF + jitter)) * L;
+          const kScale = vary ? 0.88 + 0.24 * noise(i, 60 + j) : 1;
+          return { a, b: Math.max(a + 32, b), k: j === tpl.turns.length - 1 ? 0 : flip * kNorm * kScale, bank };
+        });
+        // Guarantee monotonic non-overlapping turn intervals.
+        for (let j = 1; j < turns.length; j++) {
+          if (turns[j].a < turns[j - 1].b + 8) {
+            turns[j].a = turns[j - 1].b + 8;
+            if (turns[j].b < turns[j].a + 28) turns[j].b = Math.min(start + L - 8, turns[j].a + 28);
+          }
+        }
+        const count = turns.length;
+        const hScale = vary ? 0.82 + 0.36 * noise(i, 77) : 1;
+        const heights = [[start, y0]];
+        for (let j = 0; j < tpl.heights.length; j++) {
+          const [u, hy] = tpl.heights[j];
+          const baseLine = isLoop ? 0 : mix(y0, y1, u);
+          heights.push([start + u * L, baseLine + (def.climbPerSector && !isLoop ? (hy - mix(0, def.climbPerSector, u)) * hScale : hy * hScale)]);
+        }
+        heights.push([start + L, y1]);
+        const hill = tpl.hill && !(def.climbPerSector && !isLoop) ? (() => {
+          const peak = 0.5 * (y0 + y1) + tpl.hill.peak * hScale;
+          const summit = start + L * tpl.hill.summit;
+          return { start, end: start + L, summit, y0, y1, peak, up: 1 / (summit - start), down: 1 / (start + L - summit) };
+        })() : null;
+        let norm = 0, area2 = 0;
+        for (let j = 0; j < count - 1; j++) {
+          const p = turns[j], q = turns[j + 1], w2 = (q.a + q.b - p.a - p.b) * 0.5;
+          norm += w2;
+          area2 += w2 * p.k;
+        }
+        const bias = (edgeX(i + 1) - x0) / Math.max(1, norm);
+        function scale(t) {
+          let prev = 0, x2 = x0, end = start;
+          for (let j = 0; j < count; j++) {
+            const b = turns[j];
+            b.x = x2 + prev * (b.a - end);
+            b.prev = prev;
+            b.slope = j === count - 1 ? 0 : bias + t * (b.k - area2 / Math.max(1, norm));
+            b.delta = b.slope - prev;
+            x2 = b.x + (b.b - b.a) * 0.5 * (prev + b.slope);
+            prev = b.slope;
+            end = b.b;
+          }
+        }
+        const elev = (s, grade) => {
+          if (hill) {
+            const up = s <= hill.summit, inv = up ? hill.up : hill.down;
+            const t2 = sat((up ? s - start : hill.end - s) * inv), base2 = up ? y0 : hill.y1;
+            if (grade) return (up ? 1 : -1) * inv * (hill.peak - base2) * 4 * t2 * t2 * (1 - t2) * (6 - 5 * t2);
+            return base2 + (hill.peak - base2) * t2 * t2 * t2 * (8 + t2 * (-11 + 4 * t2));
+          }
+          let j = 0;
+          while (j < heights.length - 2 && s >= heights[j + 1][0]) j++;
+          const a = heights[j], b = heights[j + 1], l = Math.max(1, b[0] - a[0]), t = sat((s - a[0]) / l);
+          return grade ? (b[1] - a[1]) * 30 * t * t * (1 - t) * (1 - t) / l : mix(a[1], b[1], contour(t));
+        };
+        const x = (s, slope) => {
+          for (const b of turns) {
+            if (s <= b.a) return slope ? b.prev : b.x + (s - b.a) * b.prev;
+            if (s < b.b) {
+              const l = b.b - b.a, u2 = (s - b.a) / l;
+              return slope ? b.prev + 0.5 * b.delta * (1 - cos(PI * u2)) : b.x + b.prev * (s - b.a) + 0.5 * b.delta * l * (u2 - sin(PI * u2) / PI);
+            }
+          }
+          return slope ? 0 : edgeX(i + 1);
+        };
+        const arc = new Float64Array(n);
+        scale(0);
+        let prevX = x0, prevY = y0;
+        for (let j = 1; j < n; j++) {
+          const s = start + 0.25 * j, px2 = x(s), py2 = elev(s);
+          fixed[j] = px2 - prevX;
+          dyz[j] = 0.0625 + (py2 - prevY) ** 2;
+          prevY = py2;
+          prevX = px2;
+        }
+        scale(1);
+        prevX = x0;
+        for (let j = 1; j < n; j++) {
+          const px2 = x(start + 0.25 * j);
+          swing[j] = px2 - prevX - fixed[j];
+          prevX = px2;
+        }
+        let amp = 0.30;
+        for (let iter = 0; iter < 8; iter++) {
+          let d = 0, g = 0;
+          for (let j = 1; j < n; j++) {
+            const dx = fixed[j] + amp * swing[j], v = sqrt(dyz[j] + dx * dx);
+            d += v;
+            g += dx * swing[j] / v;
+            arc[j] = d;
+          }
+          if (abs(d - D) < 1e-8 || abs(g) < 1e-9) break;
+          amp = Math.max(0.05, Math.min(1.8, amp + (D - d) / g));
+        }
+        scale(amp);
+        arc[0] = 0;
+        arc[n - 1] = D;
+        function metres(s) {
+          const u2 = min(n - 1, max(0, (s - start) * 4)), j = min(n - 2, Math.floor(u2));
+          return base + mix(arc[j], arc[j + 1], u2 - j);
+        }
+        function station(m) {
+          const q = m - base;
+          let a = 0, b = n - 1;
+          while (a + 1 < b) {
+            const j = a + b >> 1;
+            if (arc[j] < q) a = j;
+            else b = j;
+          }
+          return start + 0.25 * (a + (q - arc[a]) / Math.max(1e-6, arc[b] - arc[a]));
+        }
+        for (let j = 0; j < count; j++) {
+          const p = turns[j], dAbs = Math.max(1e-4, abs(p.delta));
+          const radius = 2 * (p.b - p.a) * (1 + ((p.prev + p.slope) * 0.5) ** 2) ** 1.5 / (PI * dAbs);
+          p.tight = abs(p.delta) > 0.02 && radius <= 105;
+          p.outside = -Math.sign(p.delta || 1);
+          p.direction = p.delta ? -p.outside : 0;
+          p.start = metres(p.a);
+          p.end = metres(p.b);
+          p.length = p.end - p.start;
+          p.until = min(p.end + 25, j < count - 1 ? metres(turns[j + 1].a) : base + D);
+          p.apex = Math.round(metres((p.a + p.b) * 0.5));
+          p.speed = Math.round(max(45, min(105, 6.4 * sqrt(radius))) / 5) * 5;
+          p.note = [p.apex, p.end, p.direction, p.speed];
+          p.tilt = p.delta && (p.bank >= 0.34 || p.tight) ? p.outside * (0.032 + 0.058 * p.bank) : 0;
+        }
+        const glade = tpl.glade ? { centre: start + tpl.glade.centre * L, span: tpl.glade.span, width: tpl.glade.width, phase: baseIdx * 1.7 + lap * 0.9 } : null;
+        const openings = (tpl.openings || []).map((o) => ({ side: flip < 0 ? -o.side : o.side, centre: start + o.centre * L, span: o.span, width: o.width, phase: baseIdx * 2.1 }));
+        return { i, x, elev, turns, metres, station, glade, opening: openings[0] || null, openings, straight: null, hill };
+      }
+      function get(i) {
+        if (hot && hot.i === i) return hot;
+        let v = cache.get(i);
+        if (!v) {
+          v = build(i);
+          if (cache.size >= 8) cache.delete(cache.keys().next().value);
+          cache.set(i, v);
+        }
+        return hot = v;
+      }
+      const at = (s) => get(index(s));
+      function bendsBetween(lo, hi) {
+        const out = [];
+        for (let i = index(lo); i <= index(hi); i++) for (const p of get(i).turns) if (p.b >= lo && p.a <= hi && p.direction) out.push(p);
+        return out;
+      }
+      return {
+        x: (s, slope = false) => at(s).x(s, slope),
+        profile: (s, grade) => at(s).elev(s, grade),
+        dist: (s) => s <= 0 ? s : at(s).metres(s),
+        station: (m) => m <= 0 ? m : get(Math.floor(m / D)).station(m),
+        bendsBetween,
+        sector: at,
+        width: () => 0,
+        note(m) {
+          let i = max(0, Math.floor(m / D));
+          for (const p of get(i).turns) if (m < p.end - 4 && p.direction) return p.note;
+          const next = get(i + 1).turns.find((p) => p.direction);
+          return next ? next.note : get(i + 1).turns[0].note;
+        },
+        bank(s) {
+          for (const b of at(s).turns) {
+            if (s <= b.a - 5) break;
+            if (s < b.b + 5) {
+              const t = (s - b.a + 5) / (b.b - b.a + 10);
+              return b.tilt * contour(min(1, t / 0.48, (1 - t) / 0.41));
+            }
+          }
+          return 0;
+        },
+        glade(s, side) {
+          const sec = at(s);
+          let w = 0;
+          if (sec.glade) {
+            const g = sec.glade, q = s - g.centre;
+            const fall = contour(sat((g.span + 95 - abs(q + side * 10)) / 95));
+            w = max(w, fall * (g.width + 4.5 * sin(q * 0.038 + side + g.phase) + 2.2 * cos(0.072 * q - side)));
+          }
+          for (const p of sec.openings) {
+            if (side !== p.side) continue;
+            const d = s - p.centre, margin = p.span - abs(d);
+            if (margin > 0) w = max(w, contour(min(1, margin / (p.span * 0.46))) * (p.width + 0.38 * sin(d * 0.13 + p.phase)));
+          }
+          if (def.altGlade) {
+            const alt = isLoop ? max(0, sec.elev(s, false)) : max(0, s / L * def.climbPerSector);
+            const open = isLoop ? smoothEdge(10, 42, alt) * 18 : smoothEdge(36, 220, alt) * 28;
+            w = max(w, open * (0.72 + 0.28 * sin(s * 0.025 + side)));
+          }
+          return w;
+        }
+      };
+    }
     const raceHash = launch?.fragment ?? location.hash;
-    const endless = raceHash !== "#sprint";
-    const lastLantern = endless;
+    const customTrack = parseTrackHash(raceHash);
+    const isCustomLoop = !!(customTrack && customTrack.mode === "loop");
+    const isCustomEndless = !!(customTrack && customTrack.mode === "endless");
+    const trackHalfWidth = customTrack ? customTrack.def.halfWidth : 4.86;
+    const trackTreeOffset = customTrack ? (customTrack.def.treeOffset || 0) : 0;
+    const trackLoopLength = isCustomLoop ? customTrack.def.sectorD * customTrack.def.sectors.length : 0;
+    const trackLoopStation = isCustomLoop ? customTrack.def.sectorL * customTrack.def.sectors.length : 0;
+    const endless = customTrack ? true : raceHash !== "#sprint";
+    const lastLantern = !customTrack && endless;
     const seedParam = /^#rally=([0-9a-f]{8})$/i.exec(raceHash);
-    const rallySeed = seedParam ? parseInt(seedParam[1], 16) : crypto.getRandomValues(new Uint32Array(1))[0];
-    const rallyCode = rallySeed.toString(16).padStart(8, "0").toUpperCase();
-    if (endless && !seedParam) try {
+    const rallySeed = customTrack ? (customTrack.seed ?? (customTrack.def.id.split("").reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261))) : (seedParam ? parseInt(seedParam[1], 16) : crypto.getRandomValues(new Uint32Array(1))[0]);
+    const rallyCode = customTrack ? customTrack.def.name : rallySeed.toString(16).padStart(8, "0").toUpperCase();
+    if (endless && !customTrack && !seedParam) try {
       history.replaceState(null, "", "#rally=" + rallyCode);
     } catch {
     }
-    const rally = endless ? (() => {
+    const rally = customTrack ? createCustomRally(customTrack.def, customTrack.mode, rallySeed) : endless ? (() => {
       const L = 720, D = 734, cache = /* @__PURE__ */ new Map();
       let hot = null;
       const n = 4 * L + 1;
@@ -49245,8 +49851,9 @@ ${lastLantern ? ` vec3 streetHue(float kind){
    if(kind<2.5)return roseLamp;
    return mix(vec3(${lanternFirst.toArray().join(",")}),vec3(${lanternLast.toArray().join(",")}),(kind-3.)/9.);
  }
-` : ""} vec3 lampSurfaceColor(float kind){
-   return kind>1.5?${lastLantern ? "streetHue(kind)" : "roseLamp"}*1.29:mix(vec3(.84,.888,.966),vec3(1.47,.69,.198),kind);
+` : ""} uniform vec3 lampColA, lampColB, lampFogA, lampFogB;
+ vec3 lampSurfaceColor(float kind){
+   return kind>1.5?${lastLantern ? "streetHue(kind)" : "roseLamp"}*1.29:mix(lampColA,lampColB,kind);
  }
 `;
     const INSCRIPTION_LIGHT = lastLantern ? `
@@ -49360,7 +49967,7 @@ vec3 fogAtLamp(int i,vec3 r,float endT){
  vec3 p=lamp.xyz-h;
  float density=1.+.115*sin(dot(p,vec3(.71,.91,.31))-.55*airTime)
                    +.07*sin(dot(p,vec3(-1.3,1.08,.63))-.33*airTime);
- vec3 tint=lamp.w>1.5?${lastLantern ? "streetHue(lamp.w)" : "roseLamp"}*1.34:mix(vec3(.86,.917,1.),vec3(1.54,.67,.193),lamp.w);
+ vec3 tint=lamp.w>1.5?${lastLantern ? "streetHue(lamp.w)" : "roseLamp"}*1.34:mix(lampFogA,lampFogB,lamp.w);
  return tint*(.155*density*integral*(hi-lo)/(b*float(taps))*(unshadowedMist?cachedRay[i].w:transmittance(lampDistance(dist))));
 }
 ${lastLantern ? `
@@ -49404,7 +50011,11 @@ vec3 winterFog(vec3 c,vec3 p) {
  vec3 air=vec3(.00020,.00029,.00044)+clearing*low*vec3(.00155,.00185,.00215);
  return c*through+haze+air*(1.-through);
 }`;
-    const lightUniforms = { beamMap: { value: reflectorMap() }, clearing: { value: 0 }, airTime: { value: 0 }, fogLimit: { value: 109 }, car: { value: V() }, aim: { value: V() }, beamUp: { value: V(0, 1, 0) }, lamps: { value: Array.from({ length: 6 }, () => new T.Vector4()) }, skyGlow: { value: 1 } };
+    const lightUniforms = { beamMap: { value: reflectorMap() }, clearing: { value: 0 }, airTime: { value: 0 }, fogLimit: { value: 109 }, car: { value: V() }, aim: { value: V() }, beamUp: { value: V(0, 1, 0) }, lamps: { value: Array.from({ length: 6 }, () => new T.Vector4()) }, skyGlow: { value: 1 },
+      lampColA: { value: new T.Vector3(...(customTrack?.def.lampA || [0.84, 0.888, 0.966])) },
+      lampColB: { value: new T.Vector3(...(customTrack?.def.lampB || [1.47, 0.69, 0.198])) },
+      lampFogA: { value: new T.Vector3(...(customTrack?.def.fogA || [0.86, 0.917, 1.0])) },
+      lampFogB: { value: new T.Vector3(...(customTrack?.def.fogB || [1.54, 0.67, 0.193])) } };
     if (lastLantern) {
       lightUniforms.lanternArc = lanternArc;
       lightUniforms.wordCenter = { value: new T.Vector4(0, 0, 0, 0) };
@@ -49517,7 +50128,7 @@ vec3 winterFog(vec3 c,vec3 p) {
     }`
       });
     }
-    const white = emitter([8, 8.35, 8.7]), amber = emitter([12, 5.6, 1.77]);
+    const white = emitter(customTrack?.def.bulbA || [8, 8.35, 8.7]), amber = emitter(customTrack?.def.bulbB || [12, 5.6, 1.77]);
     const pink = emitter(roseLampColor.clone().multiplyScalar(11.35).toArray());
     const redEmitters = [];
     function lampEmitter(w2) {
@@ -50360,7 +50971,7 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
         const w2 = c.wheels[i], front = i < 2, b = w2.b, z = w2.z;
         const wx = c.x + cb * b + sb * z, ws = c.s + cb * z - sb * b, off = wx - roadX(ws);
         const edge = typeof roadSurface === "function" ? roadSurface(ws, off) : null;
-        const beyond = abs(off) - (edge?.edge ?? 4.86);
+        const beyond = abs(off) - (edge?.edge ?? trackHalfWidth);
         const loose = smoothEdge(-1.16, 0.19, beyond), deep = smoothEdge(-0.17, 0.8, beyond);
         const rut = edge ? edge.rut : bell(abs(off) - 0.78, 0, 0.26);
         const height = edge ? edge.height : 0.014 * sin(ws * 1.5 + off) + deep * 0.42;
@@ -50664,6 +51275,7 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
       return { sparse, pinkStart };
     }
     function lampSlot(s) {
+      if (customTrack) return Math.round((s + 6) / customTrack.def.lampSpacing);
       const grid = Math.round((s + 6) / 42);
       const original = grid - Math.floor((grid + 3 + rallySeed % 6) / 12);
       if (original < 0) return original;
@@ -50674,6 +51286,12 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
       return i < sparse + 3 ? sparse : sparse + 1;
     }
     function ordinaryLamp(i) {
+      if (customTrack) {
+        const sp = customTrack.def.lampSpacing;
+        const s = sp * i - 6 + 6 * (fixtureNoise(i, 11) - 0.5);
+        const w = +(fixtureNoise(i, 23) < customTrack.def.lampRatio);
+        return { s, w, index: i, active: true };
+      }
       const block = i < 0 ? 0 : Math.floor(i / lampsPerBlock);
       const { sparse, pinkStart } = lampSection(block);
       const j = i + 4 * block + (i < sparse ? 0 : i < sparse + 2 ? 2 : 4);
@@ -50702,6 +51320,13 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
     const redLampMetres = Array.from({ length: 10 }, (_, i) => warmLeadLamp + (i + 1) * redLampSpacing);
     function lampFixture(i) {
       const p = ordinaryLamp(i);
+      if (customTrack) {
+        if (customTrack.def.altGlade && isCustomEndless && p.s > 1800) {
+          const alt = p.s / customTrack.def.sectorL * customTrack.def.climbPerSector;
+          if (alt > 60 && Math.abs(i) % 2 === 1 && fixtureNoise(i, 99) < Math.min(0.45, (alt - 60) / 360)) p.active = false;
+        }
+        return p;
+      }
       if (!lastLantern || p.s < 20500 || p.s > 62e3) return p;
       const m = trackDistance(p.s);
       if (m < 21300 || m >= 62e3) return p;
@@ -51132,7 +51757,7 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
         }
       };
     }
-    const lampOffset = 6.75, bulbOffset = 3.06;
+    const lampOffset = customTrack ? Math.max(5.85, trackHalfWidth + 1.85) : 6.75, bulbOffset = customTrack ? Math.min(3.06, Math.max(2.3, trackHalfWidth - 1.55)) : 3.06;
     const poleFixtures = [], poleSpans = [];
     let poleRevision = 0;
     function registerPole(kind, root, value = null, bulb = null) {
@@ -51257,7 +51882,7 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
       }
       function anchor(i) {
         const station = wireSite(i), s = station ?? -14 + 36 * i;
-        const off = 6.89 + outerWidening(s, 1);
+        const off = (customTrack ? lampOffset + 0.14 : 6.89) + outerWidening(s, 1);
         return { s, x: roadX(s) + off, y: roadLevel(s, off), height, active: station !== null };
       }
       function moveUtility(slot, i) {
@@ -51373,6 +51998,48 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
       });
       piece(world, geo, mat);
     }
+    function makeLoopFlags() {
+      const batch = [], ind = [], colors = [];
+      function slab(x, y, z, w2, h2, d, r, g, b) {
+        const geo2 = new T.BoxGeometry(w2, h2, d), start = batch.length / 3, ps = geo2.attributes.position;
+        for (let j = 0; j < ps.count; j++) {
+          batch.push(ps.getX(j) + x, ps.getY(j) + y, ps.getZ(j) + z);
+          colors.push(r, g, b);
+        }
+        for (let j of geo2.index.array) ind.push(start + j);
+        geo2.dispose();
+      }
+      for (let side of [-1, 1]) {
+        const off = side * (trackHalfWidth + 0.34);
+        const x = roadX(0) + off, y = roadLevel(0, off);
+        slab(x, y + 0.985, 0, 0.048, 1.97, 0.048, 0.29, 0.26, 0.23);
+        for (let i = 0; i < 5; i++) for (let j = 0; j < 10; j++) {
+          const c = (i + j) % 2 ? 0.91 : 0.028;
+          slab(x + side * (i + 0.48) * 0.128, y + 0.75 + j * 0.128, 0.032 * sin(i * 1.7), 0.129, 0.129, 0.048, c, c, c);
+        }
+      }
+      const geo = new T.BufferGeometry();
+      geo.setAttribute("position", new T.Float32BufferAttribute(batch, 3));
+      geo.setAttribute("albedo", new T.Float32BufferAttribute(colors, 3));
+      geo.setIndex(ind);
+      geo.computeVertexNormals();
+      const mat = new T.ShaderMaterial({
+        uniforms: lightUniforms,
+        vertexShader: `attribute vec3 albedo;
+ varying vec3 P,C,N;void main(){vec4 wp=modelMatrix*vec4(position,1.);P=wp.xyz;N=normal;C=albedo;gl_Position=projectionMatrix*viewMatrix*wp;}`,
+        fragmentShader: WORLD_LIGHT + `varying vec3 P,C,N;void main(){gl_FragColor=vec4(winterFog(C*winterLight(P,normalize(N)),P),1.);}`
+      });
+      const flags = piece(world, geo, mat);
+      let atLap = -1;
+      return (s) => {
+        const k = Math.max(0, Math.round(s / trackLoopStation));
+        if (k !== atLap) {
+          atLap = k;
+          flags.position.z = -k * trackLoopStation;
+        }
+      };
+    }
+    const updateLoopFlags = isCustomLoop ? makeLoopFlags() : null;
     if (!endless) finishFlags();
     const poleImpacts = (() => {
       const fallen = /* @__PURE__ */ new Map(), moving = /* @__PURE__ */ new Map(), dirty = /* @__PURE__ */ new Set();
@@ -56727,10 +57394,12 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
       while (sortedLights.length < 6) sortedLights.push(darkLampSlots[sortedLights.length]);
       for (let i = 0; i < 6; i++) lightUniforms.lamps.value[i].copy(sortedLights[i]);
       st.sorted = sortedLights;
-      const sky = 0.45 + 0.21 * cos(0.031 * s - 0.46) + 0.12 * sin(0.069 * s);
+      const skyMid = customTrack ? customTrack.def.skyBase : 0.45;
+      const sky = skyMid + 0.21 * cos(0.031 * s - 0.46) + 0.12 * sin(0.069 * s);
+      const skyRGB = customTrack?.def.skyTint || [1, 1, 1];
       lightUniforms.skyGlow.value = sky;
       lightUniforms.clearing.value = smoothEdge(1, 23, (gladeWidth(s, -1) + gladeWidth(s, 1)) * 0.5);
-      world.background = skyBase.setRGB(0.035 + 0.104 * sky, 0.044 + 0.106 * sky, 0.061 + 0.109 * sky);
+      world.background = skyBase.setRGB((0.035 + 0.104 * sky) * skyRGB[0], (0.044 + 0.106 * sky) * skyRGB[1], (0.061 + 0.109 * sky) * skyRGB[2]);
       updRoad.ensure?.(s);
       updForest(t, s);
     }
@@ -58723,12 +59392,13 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
         poleImpacts.ensure(s);
         roadside.ensure(s);
         if (ensureChevrons) ensureChevrons(s);
+        if (updateLoopFlags) updateLoopFlags(s);
         streamSnowProfile(s);
       }, formatDistance = function(m) {
         const metres = Math.floor(max(0, m));
         return metres < 1e3 ? unitText(metres, "\u043C") : unitText((metres / 1e3).toFixed(3), "\u043A\u043C");
       }, saveDistance = function(force = false) {
-        if (!endless || !car || !highWater) return;
+        if (!endless || isCustomLoop || !car || !highWater) return;
         const metres = Math.floor(highWater);
         rankedRun?.progress(metres, car.t, force);
         if (metres <= (best || 0) || !force && metres - lastSaved < 100) return;
@@ -58759,10 +59429,11 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
         return Math.floor(c / 6e3) + ":" + String(Math.floor(c / 100) % 60).padStart(2, "0") + "." + String(c % 100).padStart(2, "0");
       }, personal = function() {
         best = driverBook.best(recordKey());
+        if (isCustomLoop) loopBestLap = best;
         previousBest = lastSaved = best || 0;
-        get("miniBest").textContent = get("bestIntro").textContent = endless ? best ? tr("\u0420\u0435\u043A\u043E\u0440\u0434 {0}", formatDistance(best)) : tr("\u041D\u0430 \u0434\u0438\u0441\u0442\u0430\u043D\u0446\u0438\u044E") : best ? tr("\u041B\u0443\u0447\u0448\u0435\u0435 {0}", display(best)) : tr("\u041D\u0430 \u0432\u0440\u0435\u043C\u044F");
+        get("miniBest").textContent = get("bestIntro").textContent = isCustomLoop ? (best ? ("Best lap " + display(best)) : "Loop") : endless ? best ? tr("\u0420\u0435\u043A\u043E\u0440\u0434 {0}", formatDistance(best)) : tr("\u041D\u0430 \u0434\u0438\u0441\u0442\u0430\u043D\u0446\u0438\u044E") : best ? tr("\u041B\u0443\u0447\u0448\u0435\u0435 {0}", display(best)) : tr("\u041D\u0430 \u0432\u0440\u0435\u043C\u044F");
       }, buildMap = function() {
-        const mapMetres = endless ? 1500 : routeLength;
+        const mapMetres = isCustomLoop ? trackLoopLength : (endless ? 1500 : routeLength);
         const pts = [];
         for (let m = 0; m <= mapMetres; m += 4) pts.push(roadX(roadStation(m)));
         if (mapMetres % 4) pts.push(roadX(finishStation));
@@ -58770,7 +59441,7 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
         const y = (x) => (16 + (x - lo) * scale).toFixed(2);
         const path = pts.map((x, i) => (i ? "L" : "M") + (8 + 300 * Math.min(mapMetres, i * 4) / mapMetres).toFixed(2) + " " + y(x)).join("");
         get("mapView").innerHTML = '<path stroke="#e1e4e6" stroke-width="2" d="' + path + '"/><circle cx="8" cy="' + y(pts[0]) + '" r="4.3" stroke="none" fill="#ffb574"/><path stroke="#ffb574" transform="translate(308 ' + y(pts.at(-1)) + ')" d="M0 0V-13M1 -12h8l-2 2.5 2 2.5H1Z"/>';
-        if (endless) {
+        if (endless && !isCustomLoop) {
           const svg = get("mapView");
           svg.lastElementChild.remove();
           const trail = document.createElementNS("http://www.w3.org/2000/svg", "path");
@@ -58873,6 +59544,7 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
         resetFrames();
         personal();
         roadReturnPending = false;
+      loopLap = 1; loopLapStart = 0; loopNextDist = trackLoopLength;
       car = newCar(0);
         lastNote = -1;
         practice = false;
@@ -59875,14 +60547,14 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
         hudText("gear", car.gear < 0 ? "R" : car.gear);
         powertrain.hud();
         // The horizontal RPM indicator replaces the hidden dial.
-        hudText("elapsed", display(car.t));
-        hudText("meters", endless ? formatDistance(m) : Math.floor(m) + " ");
-        get("fill").style.transform = "scaleX(" + (endless ? m % 1000 / 1000 : m / routeLength).toFixed(4) + ")";
+        hudText("elapsed", display(isCustomLoop ? Math.max(0, car.t - loopLapStart) : car.t));
+        hudText("meters", isCustomLoop ? ("L" + loopLap + " · " + Math.floor(m % trackLoopLength) + " m") : (endless ? formatDistance(m) : Math.floor(m) + " "));
+        get("fill").style.transform = "scaleX(" + (isCustomLoop ? ((m % trackLoopLength) / trackLoopLength) : (endless ? m % 1000 / 1000 : m / routeLength)).toFixed(4) + ")";
         let index, note;
         if (endless) {
           note = rally.note(m);
           index = note[0];
-          hudText("rallyBest", previousBest ? highWater >= previousBest + 1 ? tr("\u041D\u043E\u0432\u044B\u0439 \u0440\u0435\u043A\u043E\u0440\u0434") : tr("\u0420\u0435\u043A\u043E\u0440\u0434 {0}", formatDistance(previousBest)) : tr("\u0411\u0435\u0441\u043A\u043E\u043D\u0435\u0447\u043D\u043E\u0435 \u0440\u0430\u043B\u043B\u0438"));
+          hudText("rallyBest", isCustomLoop ? (loopBestLap ? ("Best " + display(loopBestLap)) : (customTrack.def.name + " · Loop")) : (previousBest ? highWater >= previousBest + 1 ? tr("\u041D\u043E\u0432\u044B\u0439 \u0440\u0435\u043A\u043E\u0440\u0434") : tr("\u0420\u0435\u043A\u043E\u0440\u0434 {0}", formatDistance(previousBest)) : (customTrack ? (customTrack.def.name + " · Endless") : tr("\u0411\u0435\u0441\u043A\u043E\u043D\u0435\u0447\u043D\u043E\u0435 \u0440\u0430\u043B\u043B\u0438"))));
         } else {
           index = stages.findIndex((q) => m < q[1] - 4);
           if (index < 0) index = stages.length - 1;
@@ -59967,7 +60639,18 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
         if (mode === "run") movie.step(input);
         driveTick(input);
         if (!endless && mode === "run" && !practice) rankedRun?.checkpoint(car.distance, car.t, input);
-        if (endless && mode === "run") {
+        if (isCustomLoop && mode === "run" && !car.crashing && car.distance >= loopNextDist) {
+          const lapTime = car.t - loopLapStart;
+          const prev = loopBestLap;
+          loopBestLap = driverBook.improve(recordKey(), lapTime, false);
+          best = loopBestLap;
+          flash("Lap " + loopLap + " · " + display(lapTime) + (!prev || lapTime < prev ? " · Best!" : ""));
+          loopLap++;
+          loopLapStart = car.t;
+          loopNextDist += trackLoopLength;
+          lastNote = -1;
+        }
+        if (endless && !isCustomLoop && mode === "run") {
           highWater = max(highWater, car.distance);
           saveDistance();
         }
@@ -60232,9 +60915,39 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
         lastShot = null;
         nextRear = null;
         dirty = true;
+      }, startCourse = function(fragment2, autoGo = true) {
+        if (movie.blocked) return;
+        if (mode === "ready" && raceHash === fragment2) {
+          if (autoGo) { introGo(); readyGas = false; }
+          return;
+        }
+        const arm = get("movie").getAttribute("aria-pressed") === "true";
+        try {
+          history.replaceState(null, "", fragment2);
+        } catch {
+          location.hash = fragment2;
+        }
+        const next = { fragment: fragment2, record: arm, hud: showHUD, autoGo };
+        window.isReady = false;
+        lifetime.abort();
+        clearTimeout(renderTimer);
+        clearTimeout(toastTimer);
+        audioDrive.dispose();
+        movie.dispose();
+        renderer.dispose();
+        renderer.forceContextLoss();
+        document.body.classList.remove("north", "home", "titleScene", "marathon", "drive", "clean", "impact");
+        for (const el of [...document.body.children]) if (el.localName !== "script" && el.id !== "pioneer-player") el.remove();
+        document.body.prepend(...initialDOM.map((el) => el.cloneNode(true)));
+        try {
+          mountDrive(next);
+        } catch (error2) {
+          console.error("Course change", error2);
+          location.reload();
+        }
       }, startRoute = function(wantEndless) {
         if (mode !== "ready" || movie.blocked) return;
-        if (endless === wantEndless) {
+        if (!customTrack && endless === wantEndless) {
           introGo();
           readyGas = false;
           return;
@@ -60680,6 +61393,7 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
         }
       }
       let best = null, highWater = 0, previousBest = 0, lastSaved = 0, rallyAssisted = null;
+      let loopLap = 1, loopLapStart = 0, loopNextDist = trackLoopLength, loopBestLap = null;
       let frameStats;
       const ensureChevrons = endless && typeof installChevrons === "function" ? installChevrons() : null;
       watchWindow("pagehide", () => saveDistance(true));
@@ -60689,16 +61403,16 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
       get("copyCode").hidden = get("newRally").hidden = !endless;
       get("rallyBest").hidden = !endless;
       if (endless) {
-        get("pauseMode").textContent = "\u0411\u0435\u0441\u043A\u043E\u043D\u0435\u0447\u043D\u043E\u0435 \u0440\u0430\u043B\u043B\u0438  /  " + rallyCode;
-        get("seedLabel").textContent = "\u0422\u0440\u0430\u0441\u0441\u0430 " + rallyCode;
-        get("mapCaption").textContent = "\u041F\u0435\u0440\u0432\u044B\u0435 1,5 \u043A\u043C";
-        get("meters").replaceChildren(document.createTextNode("0 \u043C"));
-        get("line").title = "\u0414\u043E \u0441\u043B\u0435\u0434\u0443\u044E\u0449\u0435\u0433\u043E \u043A\u0438\u043B\u043E\u043C\u0435\u0442\u0440\u0430";
+        get("pauseMode").textContent = customTrack ? (customTrack.def.name + "  /  " + (isCustomLoop ? "Loop" : "Endless")) : ("\u0411\u0435\u0441\u043A\u043E\u043D\u0435\u0447\u043D\u043E\u0435 \u0440\u0430\u043B\u043B\u0438  /  " + rallyCode);
+        get("seedLabel").textContent = customTrack ? customTrack.def.name : ("\u0422\u0440\u0430\u0441\u0441\u0430 " + rallyCode);
+        get("mapCaption").textContent = isCustomLoop ? ((trackLoopLength / 1000).toFixed(2) + " km loop") : "\u041F\u0435\u0440\u0432\u044B\u0435 1,5 \u043A\u043C";
+        get("meters").replaceChildren(document.createTextNode(isCustomLoop ? "L1 · 0 m" : "0 \u043C"));
+        get("line").title = isCustomLoop ? "Lap progress" : "\u0414\u043E \u0441\u043B\u0435\u0434\u0443\u044E\u0449\u0435\u0433\u043E \u043A\u0438\u043B\u043E\u043C\u0435\u0442\u0440\u0430";
       }
       const audioDrive = inCarAudio(() => ({ mode, car }), flash);
       let enteringRace = false;
       const raceLabel = () => unitText(routeLength / 1e3, "\u043A\u043C");
-      const recordKey = (distance = endless) => (distance ? "sever.rally.distance." : "sever" + routeLength + ".time.") + Number(distance && endless ? rallyAssisted ?? assisted : assisted);
+      const recordKey = (distance = endless) => customTrack ? ("sever.track." + customTrack.def.id + "." + customTrack.mode + "." + Number(assisted)) : (distance ? "sever.rally.distance." : "sever" + routeLength + ".time.") + Number(distance && endless ? rallyAssisted ?? assisted : assisted);
       const stages = endless ? [] : [...bendNotes, [routeLength, routeLength, 0, 0, bendNotes.at(-1)[4]]];
       const tracker = [{}, {}, {}, {}], current = {}, older = {};
       const motionKeys = ["roadY", "roadPitch", "roadRoll", "poleAge", "polePower", "poleSide", "crashAge", "wakeAge", "crashSpeed", "crashSide", "x", "s", "body", "t", "ht", "headX", "headZ", "seatBack", "headLean", "strikeSide", "strikeUp", "strikeRoll", "strikePitch", "hitHeading", "rough", "distance", "speed", "bodyPitch", "bodyRoll", "roll", "look", "impact", "angle", "gripMotion", "hbReach", "hbLift", "leftGrip", "leftHold", "u", "v", "rpm", "sprayL", "sprayR", "beta", "yawRate", "ax", "az"];
@@ -61474,10 +62188,10 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
       const avatar='<img class="helmet" alt="" draggable="false" style="object-fit:contain;pointer-events:none" src="helmet.webp">';
       const mark='<svg class="summit" viewBox="0 0 64 48" aria-hidden="true"><path fill="currentColor" d="M0 43L23 6l8 13L42 1l22 42H51L41 23 28 43H17l9-15-3-5-12 20Z"/></svg>';
       const escapeText=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-      const tabs=['Race','Vehicle','Controls','Display','Audio','Driver'];
+      const tabs=['Race','Tracks','Vehicle','Controls','Display','Audio','Driver'];
       const compact=()=>innerWidth<=760||innerHeight<=510||prefs.size>=145||innerWidth<1060&&prefs.size>=120;
       const mobile=()=>handheld||matchMedia('(pointer:coarse)').matches;
-      let tab=0,category=0,line=0,inside=false,prev='',active=false,first=true,device=mobile()?'Touch':'Keyboard',fold=[],rows=[],cats=[],news=[],audioCtx,arming='',cancelDialog,dialogTimer,level='',pending=null,backFocus=null,hintKey='',lastMenuInput=0,holdBegin=0;
+      let tab=0,category=0,line=0,inside=false,prev='',active=false,first=true,device=mobile()?'Touch':'Keyboard',fold=[],rows=[],cats=[],news=[],audioCtx,arming='',cancelDialog,dialogTimer,level='',pending=null,backFocus=null,hintKey='',lastMenuInput=0,holdBegin=0,trackModes=Object.fromEntries(RALLY_TRACKS.map(t=>[t.id,customTrack?.def.id===t.id?customTrack.mode:'loop']));
       const glyph=()=>['', 'Keyboard','Gamepad','Touch'][prefs.glyph]||device;
       const channel=()=>modern?get('pioneer-player')?.shadowRoot:null;
       const driver=()=>modern&&driverDesk?.open;
@@ -61502,7 +62216,7 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
        if(!prefs.voice||!('speechSynthesis' in window))return;
        const u=new SpeechSynthesisUtterance(s);u.lang=document.documentElement.lang;window.speechSynthesis.cancel();window.speechSynthesis.speak(u)
       }
-      function hintDevice(d){if(device!==d){device=d;if(active){hints();if(tab===2&&category===0)preview()}}}
+      function hintDevice(d){if(device!==d){device=d;if(active){hints();if(tab===3&&category===0)preview()}}}
       const btn=(id)=>()=>get(id)?.click();
       const read=id=>get(id)?.getAttribute('aria-pressed')==='true';
       const desc=(text,value)=>({text:W(text),value,kind:'info'});
@@ -61553,7 +62267,7 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
       const bindings=['KeyW','KeyS','KeyA','KeyD','Space','KeyE','KeyZ','KeyX'],names=['Throttle','Brake','Left','Right','Handbrake','Wipers','Shift down','Shift up'];
       const displayKey=k=>(prefs.bindings[k]||k).replace(/^Key|^Digit/,'');
       const cmd=(name,id,fn)=>group(name,id,()=>[],fn);
-      const setTab=i=>{fold[tab]=[category,line];tab=(i+6)%6;[category,line]=fold[tab]||[0,0];inside=false;redraw()};
+      const setTab=i=>{fold[tab]=[category,line];tab=(i+7)%7;[category,line]=fold[tab]||[0,0];inside=false;redraw()};
       const jump=(i,c=0)=>{fold[i]=[c,0];if(i===tab){category=c;line=0;inside=false;redraw()}else setTab(i)};
       function langRow(){
        const langs=Array.from(get('languageMenu').children);
@@ -61570,21 +62284,42 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
        const {words:t,box,layout,drives,front}=powertrain.setup;
        const local=modern&&onlineBoard.enabled&&!powertrain.stock;
        if(tab===0){
-        const rallyCat=group('Endless Rally','rally',()=>course(true),()=>start(true),'Drive as far as you can on a changing forest road.');
-        const sprintCat=group('Sprint','sprint',()=>course(false),()=>start(false),'Race against the clock over 2.5 km.');
-        const current=()=>[desc('Race mode',W(endless?'Endless Rally':'Sprint')),desc('Elapsed',display(car.t)),desc('Distance',formatDistance(car.distance)),desc('Personal best',currentBest()),desc('Vehicle','BMW E34 · '+drives[layout]),...(frameStats?.last?[desc('FPS',Math.round(frameStats.last))]:[])];
-        const list=inRun()?[group('Resume','play',current,pause,'Return to the current run.'),group('Restart','restart',current,()=>ask('Restart this run?',btn(modern?'again':'repeat'),'Restart')),...(!modern?[group('Retry corner','back',current,btn('retry'))]:[]),group('Main menu','back',current,()=>ask('Leave this run?',btn('repeat'),'Menu'))]:[rallyCat,sprintCat,...(!modern?[group('Practice','map',()=>course(endless),btn('gladePractice'))]:[])];
+        const rallyCat=group('Endless Rally','rally',()=>course(true),()=>titleView.pick('endless'),'Drive as far as you can on a changing forest road.');
+        const sprintCat=group('Sprint','sprint',()=>course(false),()=>titleView.pick('loop'),'Race against the clock over 2.5 km.');
+        const current=()=>[...(customTrack?[desc('Course',customTrack.def.name)]:[]),desc('Race mode',customTrack?(isCustomLoop?'Loop':'Endless'):W(endless?'Endless Rally':'Sprint')),...(isCustomLoop?[desc('Lap',loopLap),desc('Lap time',display(Math.max(0,car.t-loopLapStart)))]:[desc('Elapsed',display(car.t))]),desc('Distance',formatDistance(car.distance)),desc('Personal best',isCustomLoop?(loopBestLap?display(loopBestLap):'—'):currentBest()),desc('Vehicle','BMW E34 · '+drives[layout]),...(frameStats?.last?[desc('FPS',Math.round(frameStats.last))]:[])];
+        const tracksShortcut=group('Tracks','map',()=>[desc('Stages','7 rally maps'),desc('Modes','Loop · Endless')],()=>jump(1,Math.max(0,RALLY_TRACKS.findIndex(t=>t.id===customTrack?.def.id))),'Choose from 7 iconic rally tracks in Loop or Endless mode.');
+        const currentModeSwitch=customTrack?group(isCustomLoop?'Switch to Endless':'Switch to Loop',isCustomLoop?'rally':'sprint',()=>[desc('Course',customTrack.def.name),desc('Mode',isCustomLoop?'Endless':'Loop')],()=>ask('Leave this run?',()=>startCourse('#track='+customTrack.def.id+'&mode='+(isCustomLoop?'endless':'loop')),'Start race')):[];
+        const list=inRun()?[group('Resume','play',current,pause,'Return to the current run.'),group('Restart','restart',current,()=>ask('Restart this run?',btn(modern?'again':'repeat'),'Restart')),...(customTrack?[currentModeSwitch]:[]),tracksShortcut,group('Main menu','back',current,()=>ask('Leave this run?',btn('repeat'),'Menu'))]:[rallyCat,sprintCat,tracksShortcut,...(!modern?[group('Practice','map',()=>course(endless),btn('gladePractice'))]:[])];
         if(endless&&!inRun())list.push(group('New course','random',()=>[desc('Course',rallyCode),...course(true).slice(0,3)],btn('newRally')),group('Copy course','copy',()=>[desc('Course',rallyCode),...course(true).slice(0,3)],btn('copyCode')));
         list.push(group(read('movie')?'Stop recording':'Record run','camera',()=>[desc('Video','MP4'),desc('Resolution','1920 × 1080'),desc('FPS',30),desc('Audio','Stereo')],btn('movie')));
         for(const id of ['movieRetry','movieLast'])if(!get(id)?.hidden)list.push(cmd(get(id).textContent,'camera',btn(id)));
         return list;
        }
-       if(tab===1)return [
+       if(tab===1)return RALLY_TRACKS.map(trDef=>{
+        const m=trackModes[trDef.id]||'loop';
+        const isLoop=m==='loop';
+        const recKey='sever.track.'+trDef.id+'.'+m+'.'+Number(assisted);
+        const rec=driverBook.best(recKey);
+        const recStr=rec?(isLoop?display(rec):formatDistance(rec)):'—';
+        const lenStr=isLoop?((trDef.sectorD*trDef.sectors.length/1000).toFixed(2)+' km / lap'):'∞';
+        const frag=()=>'#track='+trDef.id+'&mode='+m+(m==='endless'?'&seed='+crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8,'0').toUpperCase():'');
+        const launchTrack=()=>startCourse(frag(),true);
+        return group(trDef.name,'map',()=>[
+          act('Start race',launchTrack,isLoop?'Loop':'Endless','Launch '+trDef.name+' in '+(isLoop?'Loop':'Endless')+' mode.'),
+          choice('Mode',['Loop','Endless'],isLoop?0:1,i=>{trackModes[trDef.id]=i?'endless':'loop'}),
+          desc('Location',trDef.location),
+          desc('Distance',lenStr),
+          desc('Surface',trDef.surface),
+          desc('Lighting',trDef.lighting),
+          desc('Personal best',recStr)
+        ],()=>inside?null:(inRun()?ask('Leave this run?',launchTrack,'Start race'):launchTrack()),trDef.location+' · '+trDef.surface);
+       });
+       if(tab===2)return [
         group(t[1],'gear',()=>[choice(t[1],t.slice(2,4),box,i=>powertrain.select(i)),desc('Gears','5 + R'),...(box?[desc('Shift down',displayKey('KeyZ')+' / ↓ / −'),desc('Shift up',displayKey('KeyX')+' / ↑ / +')]:[]),desc(t[4],drives[layout]),...(local?[desc(t[16],'')]:[]),act('Reset',()=>ask('Reset settings?',()=>powertrain.select(category===0?0:2),'Reset'))],null,box?t[15]:t[13]),
         group(t[4],'drive',()=>[choice(t[4],drives,layout,i=>powertrain.select(i+2)),desc(t[5],front[layout]+'%'),desc(t[6],100-front[layout]+'%'),desc(t[1],t[2+box]),...(local?[desc(t[16],'')]:[]),act('Reset',()=>ask('Reset settings?',()=>powertrain.select(category===0?0:2),'Reset'))],null,t[layout+8]),
         group('Camera','camera',()=>[act('Seat and lens',()=>advanced('openSeat')),...(!modern?[act('Mirrors',()=>advanced('openMirrors')),act('Optics',()=>advanced('optic'))]:[]),nativeRange('Head tilt','leanStrength'),nativeRange('Impact shake','impactStrength'),act('Reset',()=>ask('Reset settings?',btn('resetCamera'),'Reset'))])
        ];
-       if(tab===2){
+       if(tab===3){
         const gp=glyph()==='Gamepad',touch=glyph()==='Touch',b=id=>get('padButtons')?.querySelector('[value="'+id+'"] bdi')?.textContent||'';
         return [
          group('Input','pad',()=>[choice('Input',[W('Auto'),W('Keyboard'),W('Gamepad'),W('Touch')],prefs.glyph,v=>{prefs.glyph=v;save()}),...(!modern||phoneLayout?[toggle('Steering assist',assisted,btn('assist'))]:[]),
@@ -61593,7 +62328,7 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
          ...(modern?[group(phoneLayout?'Touch layout':'Controller settings','tune',()=>[act(phoneLayout?'Touch layout':'Controller settings',()=>advanced(phoneLayout?'editTouch':'openControls'))],()=>advanced(phoneLayout?'editTouch':'openControls'))]:[])
         ]
        }
-       if(tab===3){
+       if(tab===4){
         const chooseButtons=(title,id)=>{let opts=[...get(id).children].filter(x=>!x.disabled);return choice(title,opts.map(b=>b.textContent.trim()),Math.max(0,opts.findIndex(e=>e.getAttribute('aria-pressed')==='true')),i=>opts[i].click())};
         const resolutions=modern?[...new Set([50,60,70,80,90,100,+get('renderScale').value])].sort((a,b)=>a-b):[];
         return [
@@ -61602,7 +62337,7 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
          group('HUD','hud',()=>[toggle('HUD',showHUD,btn('hidehud')),pref('Size','hudSize',75,150),pref('Opacity','fade',40,100),choice('Position',[W('Left side'),W('Right side')],+prefs.swap,v=>{prefs.swap=!!v;save()}),check('Speed','speed'),check('Route','route'),check('Hints','hints'),reset(['hudSize','fade','swap','speed','route','hints'])])
         ]
        }
-       if(tab===4)return [
+       if(tab===5)return [
         group('Audio mixer','sound',()=>[toggle('Sound',read('motor'),btn('motor')),nativeRange('Master','volume'),nativeRange('Engine','engineLevel'),nativeRange('Exhaust','exhaust'),nativeRange('Tires and snow','surface'),pref('Menu volume','sfx',0,100),act('Reset',()=>ask('Reset settings?',()=>{for(const id of ['volume','engineLevel','exhaust','surface'])nativeRange('',id).set(+get(id).defaultValue);prefs.sfx=24;save()},'Reset'))]),
         ...(!modern?[cmd('Settings','tune',()=>advanced('openAudio'))]:[cmd('Pioneer','music',()=>channel()?.getElementById('open').click())])
        ];
@@ -61630,7 +62365,7 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
        const c=cats[category];
        panel.className='';panel.replaceChildren();
        const stage=tab===0&&['rally','sprint','play','restart','back','map'].includes(c.icon);
-       panel.hidden=(tab===5&&category===4)||tab===3||c.icon==='access'||(tab===1&&category===2)||(stage&&(c.icon==='sprint'||inRun()&&!endless));
+       panel.hidden=(tab===6&&category===4)||tab===4||c.icon==='access'||(tab===2&&category===2)||(stage&&(c.icon==='sprint'||inRun()&&!endless||c.icon==='map'));
        if(panel.hidden)return;
        if(stage){
          panel.className='wStage';
@@ -61642,15 +62377,23 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
          const tag=document.createElement('div');tag.className='wBadge';tag.innerHTML=ico(c.icon==='sprint'?'sprint':'rally')+'<span>'+W(c.icon==='sprint'||inRun()&&!endless?'Sprint':'Endless Rally')+'</span>';
          panel.append(tag);return
        }
-       if(tab===1&&category<2){
+       if(tab===1){
+        const trDef=RALLY_TRACKS[category]||RALLY_TRACKS[0];
+        const m=trackModes[trDef.id]||'loop';
+        const pv=buildStagePreviewPath(trDef,300,56);
+        panel.className='wMap wTrackPreview';
+        panel.innerHTML='<svg viewBox="0 0 300 60" aria-label="'+escapeText(trDef.name)+'"><path stroke="currentColor" stroke-width="2.1" fill="none" d="'+pv.roadPath+'"/><path stroke="currentColor" stroke-width="1" stroke-dasharray="3 3" opacity="0.45" fill="none" d="'+pv.elevPath+'"/><circle cx="10" cy="'+pv.startY+'" r="4" fill="currentColor" stroke="none"/><circle cx="290" cy="'+pv.endY+'" r="3.2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><div class="wTrackMeta"><strong>'+escapeText(trDef.name)+'</strong><span>'+escapeText(trDef.location)+' · '+(m==='loop'?'Loop':'Endless')+'</span></div>';
+        return;
+       }
+       if(tab===2&&category<2){
         const p=powertrain.setup;
         panel.className='wAxle';const carArt=get('ptCar').cloneNode(true);
         carArt.querySelectorAll('[id]').forEach(e=>{e.classList.add(e.id);e.removeAttribute('id')});carArt.removeAttribute('id');
         panel.dataset.drive=p.layout;panel.append(carArt);
         panel.insertAdjacentHTML('beforeend','<div><bdi>'+p.drives[p.layout]+'</bdi> &nbsp; '+p.front[p.layout]+' / '+(100-p.front[p.layout])+'</div>');return
        }
-       if(tab===2){panel.innerHTML=diagram();return}
-       if(tab===4){
+       if(tab===3){panel.innerHTML=diagram();return}
+       if(tab===5){
          panel.className='wAudio';
          let v=+get('volume').value/100*(read('motor')?1:0);
          panel.innerHTML='<div dir="ltr">'+Array.from({length:90},(_,i)=>'<i style="height:'+Math.round(2+v*(17+40*Math.abs(Math.sin(i*4.5)*Math.cos(i*.29))+40*Math.abs(Math.sin(i*.11)**5)))+'%"></i>').join('')+'</div>';return;
@@ -61661,7 +62404,7 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
          panel.className='wMap';panel.append(map);return
        }
        panel.className='wSymbol';
-       panel.innerHTML=(tab===5&&category===0?avatar:ico(c.icon))+'<strong>'+escapeText(tab===5&&category===0?player():c.text)+'</strong>';
+       panel.innerHTML=(tab===6&&category===0?avatar:ico(c.icon))+'<strong>'+escapeText(tab===6&&category===0?player():c.text)+'</strong>';
       }
       function skeleton(){
        shell.innerHTML=`<div id="wFrame">
@@ -61695,7 +62438,7 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
        const data=left+'<div>'+(inside||tab!==0||mode==='pause'||titleView.expanded?hintButton('back',!inside&&mode==='pause'&&tab===0?'Resume':'Back',pad?'B':'Esc','red'):'')+
        (!touch?hintButton('tabs','Tabs',code):'')+
        (!touch&&inside&&sel?.change?hintButton('minus','', '←')+hintButton('plus','Change','→'):'')+
-       (sel?.kind==='range'||touch&&inside&&sel?.change?'':hintButton('select',!inside&&tab===0&&['rally','sprint'].includes(sel?.icon)?'Start race':'Select',pad?'A':'Enter','green'))+'</div>';
+       (sel?.kind==='range'||touch&&inside&&sel?.change?'':hintButton('select',!inside&&((tab===0&&['rally','sprint'].includes(sel?.icon))||tab===1)?'Start race':'Select',pad?'A':'Enter','green'))+'</div>';
        if(hintKey!==data){hintKey=data;f.innerHTML=data;
        f.querySelectorAll('button').forEach(b=>{const a=b.dataset.hint;b.onclick=()=>({access:accessibility,back:back,tabs:()=>setTab(tab+1),select:enter,minus:()=>change(-1),plus:()=>change(1)})[a]()})}
       }
@@ -61706,12 +62449,12 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
        const c=cats[category];rows=c.detail();
        if(inside&&(!rows[line]||rows[line].kind==='info')){line=rows.findIndex(r=>r.kind!=='info');if(line<0){inside=false;line=0}}
        shell.classList.toggle('detail',inside);
-       const header=get('wHead');header.querySelector('h1').textContent=(modern?'−34°  /  ':'')+(lang()==='ru'?'Северный лес':'Severny Les')+(inRun()?'  ·  '+W('Pause'):'');
+       const header=get('wHead');header.querySelector('h1').textContent=(modern?'−34°  /  ':'')+(customTrack?customTrack.def.name:(lang()==='ru'?'Северный лес':'Severny Les'))+(inRun()?'  ·  '+W('Pause'):'');
        get('wDriver').firstChild.textContent=player();get('wDriver').lastChild.textContent='BMW E34   /   '+get('ptMode').textContent;
        shell.querySelectorAll('[data-tab]').forEach((b,i)=>{b.textContent=W(tabs[i]);b.setAttribute('aria-selected',String(i===tab));b.tabIndex=-1});
        get('wList').innerHTML=cats.map((r,i)=>'<button data-cat="'+i+'">'+ico(r.icon)+'<span>'+escapeText(r.text)+'</span>'+ico('next')+'</button>').join('');
        const side=get('wSide');
-       side.innerHTML=tab===0&&endless?ico('map')+'<span>'+W('Course')+'</span><bdi>'+rallyCode+'</bdi>':'';
+       side.innerHTML=tab===0&&endless?ico('map')+'<span>'+W(customTrack?(isCustomLoop?'Loop':'Endless'):'Course')+'</span><bdi>'+rallyCode+'</bdi>':'';
        drawRows();preview();markFocus();
       }
       function drawRows(){
@@ -61796,7 +62539,7 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
        if(inside&&selected()?.change){selected().change(d);if(!confirmBox.open)redraw();beep()}
        else if(!inside)setTab(tab+d)
       }
-      function accessibility(){jump(3,1);enter()}
+      function accessibility(){jump(4,1);enter()}
       function hover(target){
        const b=target.closest('button[data-cat],button[data-line]');if(!b||b.classList.contains('chosen')||arming)return;
        if(b.hasAttribute('data-cat')){inside=false;category=+b.dataset.cat;line=0;redraw()}
@@ -61869,7 +62612,7 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
        else if(k==='ArrowLeft'||k==='ArrowRight')change(k==='ArrowLeft'?-1:1);
        else if(k==='Enter'||k==='Space')enter();
        else if(k==='F2')accessibility();
-       else if(k==='KeyJ')jump(1);
+       else if(k==='KeyJ')jump(2);
       }
       let seen={},lastPad=0,heldKey='',heldSince=0;
       function pads(now){
@@ -62017,22 +62760,36 @@ if (handheld) {
       const titleView=(()=>{
        const page=document.createElement('section');
        page.id='wLaunch';page.hidden=true;page.dir='ltr';shell.append(page);
-       let tools=false,lastRace=endless?0:1,focusId='',built='',visible=false;
+       let tools=false,pickingMode=null,lastRace=endless?0:1,focusId='',built='',visible=false;
        const races=['launchRally','launchSprint'];
        const show=()=>mode==='ready'&&tab===0&&!inside&&!tools;
        const choose=i=>{
-         lastRace=i;focusId=races[i];
-         if(!modern&&(i===0)!==endless){
-          try{sessionStorage.setItem('severny.launch.'+location.pathname,JSON.stringify({at:Date.now(),rally:i===0}))}catch{}
+         lastRace=i;focusId='trackPick-0';
+         pickingMode=i===0?'endless':'loop';
+         tools=false;redraw()
+       };
+       const launchSelected=id=>{
+         const m=pickingMode||'endless';
+         pickingMode=null;
+         if(id==='severny'){
+          if(!modern&&(m==='endless')!==endless){
+           try{sessionStorage.setItem('severny.launch.'+location.pathname,JSON.stringify({at:Date.now(),rally:m==='endless'}))}catch{}
+          }
+          start(m==='endless');return;
          }
-         start(i===0)
+         const frag='#track='+id+'&mode='+m+(m==='endless'?'&seed='+crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8,'0').toUpperCase():'');
+         startCourse(frag,true)
+       };
+       const pick=m=>{
+         pickingMode=m;tools=false;focusId='trackPick-0';
+         tab=0;inside=false;redraw()
        };
        function menu(){
          tools=true;category=lastRace;line=0;inside=false;redraw()
        }
        const actions={
          launchRally:()=>choose(0),launchSprint:()=>choose(1),
-         launchMenu:menu,launchCar:()=>jump(1),launchDisplay:btn('full'),
+         launchMenu:menu,launchCar:()=>jump(2),launchDisplay:btn('full'),
          launchDriver:()=>homeDriver('driverEdit')
        };
        const full='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg>';
@@ -62044,12 +62801,25 @@ if (handheld) {
            if(links.parentElement===page)get('wLeft').append(links);
            return false
          }
-         const signature=JSON.stringify([lang(),player(),get('ptMode').textContent,get('full').hidden]);
+         const signature=JSON.stringify([pickingMode,lang(),player(),get('ptMode').textContent,get('full').hidden]);
          if(signature!==built){
            built=signature;
            if(links.parentElement===page)get('wLeft').append(links);
+           if(pickingMode){
+            page.setAttribute('aria-label','Select track');
+            const all=[{id:'severny',name:'Severny Les'},...RALLY_TRACKS];
+            page.innerHTML='<div class="launchTop"><button type="button" id="trackBack" aria-label="Back">'+ico('back')+'<span>'+escapeText(W('Back'))+'</span></button></div>'+
+             '<div class="trackPicker"><h2>SELECT TRACK</h2><div class="trackList">'+
+             all.map((t,i)=>'<button type="button" id="trackPick-'+i+'" data-track-id="'+t.id+'"><span>'+escapeText(t.name)+'</span></button>').join('')+
+             '</div></div>';
+            get('trackBack').onclick=()=>{beep();pickingMode=null;focusId=races[lastRace];redraw()};
+            page.querySelectorAll('[data-track-id]').forEach(b=>{b.onclick=()=>{beep();launchSelected(b.dataset.trackId)}});
+            const focus=get(focusId);
+            (focus&&page.contains(focus)?focus:get('trackPick-0')).focus({preventScroll:true});
+            return true
+           }
            page.setAttribute('aria-label',W('Race mode'));
-           const title=modern?'−34°':(lang()==='ru'?'Северный лес':'Severny Les');
+           const title=customTrack?customTrack.def.name:(modern?'−34°':(lang()==='ru'?'Северный лес':'Severny Les'));
            const button=(id,icon,title)=>'<button type="button" id="'+id+'" aria-label="'+escapeText(title)+'">'+icon+'<span>'+escapeText(title)+'</span></button>';
            page.innerHTML='<div class="launchTop">'+button('launchCar',ico('drive'),powertrain.setup.words[0])+(get('full').hidden?'':button('launchDisplay',full,W('Full screen')))+'</div>'+
             '<div class="launchModes">'+button(races[0],'<svg viewBox="0 0 96 54" aria-hidden="true"><path d="M48 27C38 14 32 7 22 7a20 20 0 1 0 0 40C32 47 38 40 48 27S64 7 74 7a20 20 0 1 1 0 40C64 47 58 40 48 27Z"/></svg>',W('Endless Rally'))+
@@ -62061,9 +62831,9 @@ if (handheld) {
            get('launchMenu').title=W('Menu')+' · M';
            for(const button of page.querySelectorAll('button'))button.onclick=()=>{beep();actions[button.id]()};
          }
-         if(links.parentElement!==page)page.append(links);
+         if(!pickingMode&&links.parentElement!==page)page.append(links);
          const focus=get(focusId);
-         (focus&&page.contains(focus)?focus:get(races[lastRace])).focus({preventScroll:true});
+         (focus&&page.contains(focus)?focus:get(pickingMode?'trackPick-0':races[lastRace])).focus({preventScroll:true});
          return true
        }
        page.addEventListener('focusin',e=>{
@@ -62078,10 +62848,10 @@ if (handheld) {
        function command(k){
          if(!visible||!show())return false;
          const focused=document.activeElement;
-         if(k==='Enter'||k==='Space'){(page.contains(focused)?focused:get(races[lastRace])).click();return true}
-         if(k==='KeyP'||k==='Escape'){menu();return true}
+         if(k==='Enter'||k==='Space'){(page.contains(focused)?focused:get(pickingMode?'trackPick-0':races[lastRace])).click();return true}
+         if(k==='KeyP'||k==='Escape'){if(pickingMode){pickingMode=null;focusId=races[lastRace];redraw();return true}menu();return true}
          if(!k.startsWith('Arrow'))return false;
-         const rows=['.launchTop','.launchModes','.launchPlayer','#launchMenu, #shineLinks'].map(selector=>
+         const rows=(pickingMode?['.launchTop','.trackList']:['.launchTop','.launchModes','.launchPlayer','#launchMenu, #shineLinks']).map(selector=>
            [...page.querySelectorAll(selector)].flatMap(p=>p.tagName==='BUTTON'?[p]:[...p.querySelectorAll('button,a')]).filter(p=>p.getClientRects().length)
          ).filter(row=>row.length);
          let y=rows.findIndex(row=>row.includes(focused));if(y<0)y=1;
@@ -62094,7 +62864,7 @@ if (handheld) {
          if(mode!=='ready'||inside||arming||tab!==0||!tools)return false;
          tools=false;focusId='launchMenu';redraw();return true
        }
-       function reset(){tools=false;focusId='';lastRace=endless?0:1}
+       function reset(){tools=false;pickingMode=null;focusId='';lastRace=endless?0:1}
        function resume(){
         if(modern)return;
         try{
@@ -62102,12 +62872,12 @@ if (handheld) {
          if(req&&req.rally===endless&&Date.now()-req.at<15000)requestAnimationFrame(()=>{if(mode==='ready')get('start').click()})
         }catch{}
        }
-       return {render,command,back,reset,resume,get expanded(){return tools&&mode==='ready'},get visible(){return visible},otherRace(){return (lastRace===0)!==endless},throttle(){choose(lastRace)}}
+       return {render,command,back,reset,resume,pick,get expanded(){return tools&&mode==='ready'},get visible(){return visible},otherRace(){return (lastRace===0)!==endless},throttle(){choose(lastRace)}}
       })();
       titleView.resume();
 
       if(signal)signal.addEventListener('abort',()=>{active=false;clearInterval(dialogTimer);audioCtx?.close();body.classList.remove('winterOpen')},{once:true});
-      return {frame,blocksInput:()=>!!(confirmBox.open||screen()||driver()||mode==='crash'||mode==='done'||tuning(mode)),get inSettings(){return active&&!titleView.visible},get reduced(){return prefs.motion},vehicle(){if(screen()&&active&&tab!==1)jump(1)},log(s){if(s){news.unshift(s);news.length=Math.min(30,news.length)}}}
+      return {frame,blocksInput:()=>!!(confirmBox.open||screen()||driver()||mode==='crash'||mode==='done'||tuning(mode)),get inSettings(){return active&&!titleView.visible},get reduced(){return prefs.motion},vehicle(){if(screen()&&active&&tab!==2)jump(2)},log(s){if(s){news.unshift(s);news.length=Math.min(30,news.length)}}}
 
       })();
       lens();
@@ -62119,8 +62889,7 @@ if (handheld) {
       }
       if (launch) {
         if (launch.record) movie.toggle();
-        introGo();
-        readyGas = false;
+        if (launch.autoGo !== false) { introGo(); readyGas = false; }
       }
       if (mode === "ready") titleFrame(performance.now());
       else draw(1);
