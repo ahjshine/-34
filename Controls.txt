@@ -89,10 +89,10 @@ The multilingual edition targets 60 FPS on mobile. If you previously
 selected a different frame limit, change it under Display > Graphics.
 Actual frame rates depend on the device and browser.
 
-MOBILE RESET
+RETURN TO ROAD
 
-Tap the circular arrow in the upper right to restart the current course
-with the same car setup. This clears the current run immediately.
+Press R or tap the circular arrow to stop on the road at your current distance.
+Your timer and run stats continue. Choose Restart from the menu to start over.
 On narrow screens, the handbrake sits above the pedals and manual shift
 buttons sit above the steering arrows.
 

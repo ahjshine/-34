@@ -55246,6 +55246,7 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
       clearKeys();
       resetFrames();
       personal();
+      roadReturnPending = false;
       car = newCar(m);
       mark = m;
       lastNote = -1;
@@ -55598,6 +55599,7 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
       hudText("stateLabel", label);
       hudText("stateText", text);
     }, driveTick = function(input) {
+      if (input.roadReturn) centreOnRoad();
       if (endless) streamAround(car.s);
       const recycled = tracker.shift();
       stepCar(car, input, stepSize);
@@ -55615,6 +55617,14 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
       tracker.push(recycled);
     }, stepSimulation = function(input) {
       input = powertrain.tick(input);
+      // Record the recovery on the same physics tick for replay exports.
+      if (roadReturnPending) {
+        roadReturnPending = false;
+        input.roadReturn = true;
+        input.shiftBy = 0;
+        document.body.classList.remove("impact");
+        get("hud").hidden = false;
+      }
       const struck = car.crashing;
       if (mode === "run") movie.step(input);
       driveTick(input);
@@ -56068,13 +56078,9 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
         return;
       }
       if (key === "KeyR") {
-        const go = keys.has("KeyW") ? "KeyW" : keys.has("ArrowUp") ? "ArrowUp" : "";
-        restart();
-        if (go) {
-          keys.add(go);
-          introGo();
-        }
-        return;
+          if (mode === "done") restart();
+          else requestRoadReturn();
+          return;
       }
       if (key === "KeyT") {
         retryCorner();
@@ -56152,6 +56158,30 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
     });
     const rearPeriod = 1e3 / 30;
     let nextRear = null, previousHits = 0;
+      let roadReturnPending = false;
+      function requestRoadReturn() {
+        if (movie.blocked || (mode !== "run" && mode !== "crash")) return;
+        roadReturnPending = true;
+        if (mode === "crash") setMode("run");
+      }
+      function centreOnRoad() {
+        // Preserve the exact station and clock, including on curved sections.
+        const pose = newCar(car.distance);
+        pose.s = car.s;
+        pose.x = roadX(car.s);
+        pose.body = Math.atan(roadSlope(car.s));
+        roadAttitude(pose);
+        Object.assign(car, pose, {
+          t: car.t, bestAngle: car.bestAngle, maxSlide: car.maxSlide, damage: car.damage,
+        });
+        userYaw = lookUp = userRoll = 0;
+        drag = null;
+        nextRear = null;
+        lastNote = -1;
+        updateCar.reset();
+        updSnow.reset();
+        for (const sample of tracker) put(sample, car);
+      }
     let nFrames = 0, lastBatch = 0, fastBatches = 0;
     async function replayRide(tape, frames, progress, signal) {
       const restore = takeSnapshot(), live = takeSettings(), width = canvas.width, height = canvas.height;
@@ -57035,15 +57065,14 @@ if (handheld) {
    const text = W('Reset');
    resetButton.lastElementChild.textContent = text;
    resetButton.setAttribute('aria-label',text);
-   resetButton.title = W('Restart');
+   resetButton.title = document.documentElement.lang === 'en' ? 'Return to road' : text;
  };
  resetLabel();
  get('actions').prepend(resetButton);
  listening(resetButton,'click',e=>{
    e.preventDefault();
    if(mode!=='run'||car.crashing||movie.blocked)return;
-   if(modern)restartGrid();
-   else {restart();if(mode==='ready')introGo()}
+   requestRoadReturn();
    resetButton.blur();
  });
  listening(shell,'click',resetLabel);

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru"><head>
 <meta charset="utf-8">
-<link rel="preload" as="script" href="index-84995cb74a.js"><link rel="icon" type="image/png" sizes="32x32" href="icon32.png">
+<link rel="preload" as="script" href="index-afe78c2566.js"><link rel="icon" type="image/png" sizes="32x32" href="icon32.png">
 <link rel="icon" type="image/png" sizes="64x64" href="icon64.png">
 <link rel="apple-touch-icon" type="image/png" sizes="180x180" href="icon180.png">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -2350,6 +2350,7 @@ const menuText={
   "Потянуть мышью": ["Drag with the mouse","Mit der Maus ziehen","Glisser avec la souris","Arrastrar con el ratón","Arrastar com o mouse","السحب بالماوس","マウスでドラッグ","拖动鼠标"],
   "Дворники": ["Wipers","Scheibenwischer","Essuie-glaces","Limpiaparabrisas","Limpador de para-brisa","مسّاحات الزجاج","ワイパー","雨刷"],
   "Запись заезда": ["Record run","Fahrt aufnehmen","Enregistrer la course","Grabación de la carrera","Gravação da corrida","تسجيل السباق","走行録画","比赛录像"],
+  "Вернуться на дорогу": ["Return to road","Zurück auf die Straße","Revenir sur la route","Volver a la carretera","Voltar à estrada","العودة إلى الطريق","コースに戻る","返回赛道"],
   "На старт": ["Restart","Neustart","Recommencer","Volver a la salida","Voltar à largada","العودة إلى البداية","スタートに戻る","回到起点"],
   "Геймпад": ["Controller","Gamepad","Manette","Mando","Controle","يد التحكم","コントローラー","手柄"],
   "Стик": ["Left stick","Linker Stick","Stick gauche","Palanca izquierda","Analógico esquerdo","العصا اليسرى","左スティック","左摇杆"],
@@ -2771,7 +2772,7 @@ const phoneText={
 </section>
 <section id="pause" hidden><div class="menu">
 <div id="pauseMode" class="tag">−34° &nbsp; / &nbsp; 2,5 км</div><h2 id="menuTitle">Пауза</h2>
-<div class="row"><button id="resume" class="primary">Продолжить</button><button id="repeat" title="С начала · R">На старт</button></div>
+<div class="row"><button id="resume" class="primary">Продолжить</button><button id="repeat" title="С начала">На старт</button></div>
 <div id="frameReport" hidden><span id="frameValues"></span><span id="frameLow"></span></div>
 <div class="options"><button id="assist" aria-pressed="true">Помощь · вкл</button><button id="optic">Оптика</button><button id="hidehud" aria-pressed="true">Интерфейс</button><button id="wipe">Взмах щёток</button></div>
 <div id="movieTools">
@@ -2797,7 +2798,7 @@ const phoneText={
 </div>
 <div class="helpRow"><b>Газ · тормоз / задний ход</b><span><kbd>W</kbd> <kbd>S</kbd> &nbsp; или &nbsp; ↑ ↓</span></div>
 <div class="helpRow"><b>Руль · ручник</b><span><kbd>A</kbd> <kbd>D</kbd> &nbsp; <kbd>Пробел</kbd></span></div>
-<div class="helpRow"><b>На старт</b><span><kbd>R</kbd></span></div>
+<div class="helpRow"><b>Вернуться на дорогу</b><span><kbd>R</kbd></span></div>
 <div class="helpRow"><b>Дворники · скрыть интерфейс</b><span><kbd>E</kbd> <kbd>H</kbd></span></div>
 <div class="helpRow"><b>Обзор · пауза</b><span>Потянуть мышью &nbsp; <kbd>Esc</kbd></span></div>
 
@@ -2872,7 +2873,7 @@ const phoneText={
 <p id="result"></p><div class="row"><button id="again" class="primary" aria-keyshortcuts="R Enter"><kbd>R</kbd> Ещё заезд</button><button id="finishMenu">Меню</button></div></div></section>
 <section id="crash" hidden aria-labelledby="crashTitle" aria-describedby="crashDistance">
  <div role="status" aria-atomic="true"><div class="tag" id="crashDistance"></div><h2 id="crashTitle">Удар в дерево</h2></div>
- <div class="row"><button id="crashStart" class="primary" aria-keyshortcuts="R Enter"><kbd>R</kbd> На старт</button><button id="crashMenu">Меню</button></div>
+ <div class="row"><button id="crashStart" class="primary" aria-keyshortcuts="Enter"><kbd>Enter</kbd> На старт</button><button id="crashMenu">Меню</button></div>
 </section>
 <script>window.addEventListener("error",function(){let a=document.getElementById('load');if(a&&!a.hidden)a.textContent=northLocale.tr("Не удалось запустить 3D. Открой файл в Chrome с аппаратным ускорением WebGL 2.")})</script>
 
@@ -2924,4 +2925,4 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
  -->
-<script src="index-84995cb74a.js" defer></script></body></html>
+<script src="index-afe78c2566.js" defer></script></body></html>
