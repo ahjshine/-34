@@ -46020,7 +46020,7 @@ function mobileVisibility(scene, groups, casters) {
       const boughTex = atlas(needles), crownTex = atlas(crowns), woodTex = atlas(bark, true);
       function material(map, barkMode, transition = false) {
         return new THREE.ShaderMaterial({
-          uniforms: { ...lightUniforms2, forestAlbedo: { value: map } },
+          uniforms: { ...lightUniforms2, forestAlbedo: { value: map }, foliageTint: { value: new THREE.Vector3(...(trackDef?.foliageTint || [0.34, 0.50, 0.34])) }, barkTint: { value: new THREE.Vector3(...(trackDef?.barkTint || [1, 1, 1])) }, treeSnowKeep: { value: trackDef?.treeSnowKeep ?? 1.0 } },
           side: barkMode ? THREE.FrontSide : THREE.DoubleSide,
           vertexShader: `
         ${LANTERN_VERTEX}
@@ -46058,6 +46058,8 @@ function mobileVisibility(scene, groups, casters) {
           fragmentShader: `
         ${WORLD_LIGHT}
         uniform sampler2D forestAlbedo;
+        uniform vec3 foliageTint, barkTint;
+        uniform float treeSnowKeep;
         varying vec3 vSurface, vTreeNormal;
         varying vec2 vTreeUv;
         varying float vShade;
@@ -46073,12 +46075,19 @@ function mobileVisibility(scene, groups, casters) {
           }` : ""}
           vec3 n=normalize(vTreeNormal);
           ${barkMode ? `
-          vec3 base=sampleTree.rgb;
-          float snowCover = smoothstep(.54,.91,n.y + .44*(base.g-.37));
+          vec3 base=sampleTree.rgb*barkTint;
+          float snowCover = smoothstep(.54,.91,n.y + .44*(base.g-.37))*treeSnowKeep;
           base=mix(base,vec3(.85,.87,.9),snowCover);
           ` : `
           if(sampleTree.a<0.37) discard;
           vec3 base=sampleTree.rgb/max(.001,sampleTree.a);
+          if(treeSnowKeep<.999){
+            float lum=dot(base,vec3(.333));
+            float sat=max(base.r,max(base.g,base.b))-min(base.r,min(base.g,base.b));
+            float isSnow=smoothstep(.34,.56,lum)*(1.-smoothstep(.05,.15,sat));
+            vec3 greenNeedle=mix(base*1.22*foliageTint/max(.12,max(foliageTint.r,max(foliageTint.g,foliageTint.b)))*.62, foliageTint*(.72+.44*lum), isSnow);
+            base=mix(greenNeedle, base, treeSnowKeep);
+          }
           n=normalize(n+vec3(0.,max(.0,base.g-.27)*.62,0.));
           `}
           vec3 albedo=base*base;
@@ -47099,7 +47108,7 @@ function mobileVisibility(scene, groups, casters) {
           const edge = halfWidth + 0.17 * noise(s * 0.126, offset) + 0.1 * noise(s * 0.61, offset) + 0.053 * noise(s * 2.7, offset) + widening(s, side);
           profile2[baseRow + (side > 0 ? 5 : 4)] = edge;
           profile2[baseRow + (side > 0 ? 7 : 6)] = gladeWidth(s, side);
-          const high = 0.44 + 0.1 * noise(s * 0.22, offset - 6) + 0.062 * noise(s * 1.6, offset + 4);
+          const high = (0.44 + 0.1 * noise(s * 0.22, offset - 6) + 0.062 * noise(s * 1.6, offset + 4)) * trackBankScale;
           const crest = 0.975 + 0.125 * noise(s * 0.51, offset + 11);
           const low = side === -1 ? 0 : cols - 1 >> 1, end = side === -1 ? cols - 1 >> 1 : cols;
           for (let i = low; i < end; i++) {
@@ -47113,12 +47122,12 @@ function mobileVisibility(scene, groups, casters) {
               const base = h0 + 0.012 * field + 6e-3 * powder + 0.011 * noise(x * 5.4, s * 0.39);
               const ruts = bell2(t0 / (0.181 + spread * 0.42)) * line + 0.57 * bell2(t1 / 0.215) + 0.5 * bell2(t2 / 0.221);
               const edgeFill = 0.05 * foot * (0.72 + 0.35 * field + 0.35 * powder);
-              y = base - 0.054 * ruts + 9e-3 * bell2((Math.abs(t0) - 0.245) / 0.065) + edgeFill;
+              y = base - 0.054 * ruts * trackRutScale + 9e-3 * trackRutScale * bell2((Math.abs(t0) - 0.245) / 0.065) + edgeFill * trackBankScale;
               y += (h0 + 0.033 - y) * ramp(-0.04, 0.25, d);
             } else y = h0 + 0.033;
             const contact = ramp(0.015, 0.72, d) * (1 - ramp(0.94, 1.55, d));
             if (d > -0.18) {
-              const underwood = 0.56 + (0.08 + 0.27 * ramp(6.6, 26, r)) * noise(wx * 0.16, s * 0.154) + 0.106 * noise(wx * 0.47, s * 0.54) + 0.047 * noise(wx * 1.25, s * 1.35);
+              const underwood = (0.56 * (0.38 + 0.62 * trackBankScale)) + (0.08 + 0.27 * ramp(6.6, 26, r)) * (0.45 + 0.55 * trackBankScale) * noise(wx * 0.16, s * 0.154) + 0.106 * trackBankScale * noise(wx * 0.47, s * 0.54) + 0.047 * noise(wx * 1.25, s * 1.35);
               const n1 = noise(r * 3.1, z * 1.72), n2 = noise(r * 7.7, z * 4.68);
               const rib = noise(s * 3.43 + side * r * 1.13, offset + 9);
               const wall = ramp(-0.04, crest, d + contact * (0.056 * n1 + 0.026 * n2 + 0.04 * rib));
@@ -47150,7 +47159,17 @@ function mobileVisibility(scene, groups, casters) {
       if (profileTex) profileTex.needsUpdate = true;
       if (!streaming) state = 3061046;
       const wind = powderFlow(THREE, roadX2, halfWidth);
-      const uniforms = Object.assign({}, lightUniforms2, wind.maps, { rearWindOff, snowGrain: { value: snowTexture() }, roadProfile: { value: profileTex } });
+      const uniforms = Object.assign({}, lightUniforms2, wind.maps, {
+        rearWindOff,
+        snowGrain: { value: snowTexture() },
+        roadProfile: { value: profileTex },
+        roadAlbedo: { value: new THREE.Vector3(...(trackDef?.roadAlbedo || [0.82, 0.84, 0.86])) },
+        rutAlbedo: { value: new THREE.Vector3(...(trackDef?.rutAlbedo || [0.47, 0.409, 0.362])) },
+        bankAlbedo: { value: new THREE.Vector3(...(trackDef?.bankAlbedo || [0.82, 0.84, 0.86])) },
+        floorAlbedo: { value: new THREE.Vector3(...(trackDef?.floorAlbedo || [0.82, 0.84, 0.86])) },
+        surfaceMix: { value: new THREE.Vector4(...(trackDef?.surfaceMix || [0.0, 0.0, 0.0, 0.0])) },
+        groundMist: { value: trackGroundMist }
+      });
       const outerSteps = 10, outerCols = 2 * (outerSteps + 1);
       const vertexShader = LANTERN_VERTEX + `
     varying vec3 vSnowPosition, vSnowNormal;
@@ -47209,6 +47228,9 @@ function mobileVisibility(scene, groups, casters) {
     varying vec3 rimPoint;
 #endif
     uniform sampler2D snowGrain;
+    uniform vec3 roadAlbedo, rutAlbedo, bankAlbedo, floorAlbedo;
+    uniform vec4 surfaceMix;
+    uniform float groundMist;
     varying vec3 vSnowPosition, vSnowNormal;
     varying vec4 vRoadData;
     varying vec2 vWear;
@@ -47226,7 +47248,8 @@ function mobileVisibility(scene, groups, casters) {
       // lit snow and silhouettes. Skip frost sparkle and the blowing powder.
       if(fogLimit<50.){
         float rut=1.-smoothstep(.10,.34,abs(abs(vRoadData.x-vRoadData.z)-.783));
-        vec3 base=vec3(.82,.84,.86)*(1.-.18*rut)*(1.-.6*smoothstep(1.,6.,vRoadData.y-vGlade));
+        float mb=smoothstep(-.2,.4,vRoadData.y);
+        vec3 base=mix(mix(roadAlbedo,rutAlbedo,rut*.6),mix(bankAlbedo,floorAlbedo,smoothstep(1.,6.,vRoadData.y-vGlade)),mb);
         vec3 lit=winterLight(P,N)*base;
         gl_FragColor=vec4(winterFog(lit,P),1.);
         #include <colorspace_fragment>
@@ -47267,12 +47290,48 @@ function mobileVisibility(scene, groups, casters) {
       float dirty=pressure*(.26+granular*.35+lumps.b*.39+slush*.20+.07*tread)
                  +.092*fray+grating+.094*fade;
       dirty+=fade*(.12*crust.b+.067*fine.a+.086*lumps.b);
-      vec3 base=vec3(.82,.84,.86)*mix(vec3(1.),vec3(.47,.409,.362),clamp(dirty*1.57,0.,1.));
-      float woodsAO=forest*(.19+.23*lumps.b+.075*crust.b);
-      float groundAO=foot*(.13+.21*crust.b-.12*scuff.b);
-      float powderTone=1.+(.072+.094*bank)*crust.b+.15*lumps.b+.085*fine.b;
+      vec3 surfRoad;
+      float isTarmac=surfaceMix.x, wetness=surfaceMix.y, icePatch=surfaceMix.z, marks=surfaceMix.w;
+      float grainVar=(crust.b*.45+fine.a*.28+lumps.b*.35);
+      if(isTarmac>.5){
+        float wear=clamp(pressure*.85+abs(scuff.b)*.22,0.,1.);
+        surfRoad=mix(roadAlbedo,rutAlbedo,wear*.65)*(1.+.16*grainVar);
+        // Monte Carlo patchy black ice & frost dusted edges
+        if(icePatch>.5){
+          float pIce=smoothstep(.22,.62,sin(-P.z*.048)*sin(vRoadData.x*.38+.6)+lumps.b*1.1+crust.b*.4);
+          float edgeFrost=smoothstep(-.95,.05,shoulder)*.82;
+          float iceAmt=clamp(max(pIce*.78,edgeFrost),0.,1.);
+          surfRoad=mix(surfRoad,vec3(.58,.66,.76),iceAmt);
+          wetness=max(wetness,pIce*.95);
+        }
+        // Crisp painted road markings (no extra geometry!)
+        if(marks>.5){
+          float edgeLine=1.-smoothstep(.045,.11,abs(abs(vRoadData.x)-(${trackHalfWidth.toFixed(2)}-.42)));
+          float paint=0.;
+          vec3 paintCol=vec3(.78,.80,.82);
+          if(marks<1.5){
+            // Dashed white center line (Mikawa touge)
+            float dash=step(.44,fract(-P.z*.095));
+            paint=(1.-smoothstep(.04,.095,abs(vRoadData.x)))*dash;
+          }else if(marks<2.5){
+            // Double yellow center line (Pikes Peak hill climb)
+            paint=1.-smoothstep(.035,.08,abs(abs(vRoadData.x)-.13));
+            paintCol=vec3(.88,.66,.12);
+          }
+          surfRoad=mix(surfRoad,paintCol,clamp(max(edgeLine*.82,paint*.88),0.,1.));
+        }
+      }else{
+        // Snow, gravel, terracotta dirt, limestone, or muddy clay
+        surfRoad=mix(roadAlbedo,rutAlbedo,clamp(dirty*1.48,0.,1.));
+        float pebble=1.+(.14+.16*crust.b)*lumps.b+.18*fine.b+.12*scuff.b;
+        surfRoad*=pebble;
+      }
+      vec3 vergeCol=mix(bankAlbedo,floorAlbedo,forest)*(1.+.16*crust.b+.18*lumps.b+.09*fine.b);
+      vec3 base=mix(surfRoad,vergeCol,bank);
+      float woodsAO=forest*(.22+.23*lumps.b+.075*crust.b);
+      float groundAO=foot*(.15+.21*crust.b-.12*scuff.b);
       float slopeAO=1.-.33*clamp(1.-N.y,0.,1.);
-      base*=powderTone*slopeAO*(1.-woodsAO-groundAO);
+      base*=slopeAO*(1.-woodsAO-groundAO);
       vec2 roughness=(.088+.23*foot+.043*forest)*crust.rg+
                      (.082+.093*foot)*fine.rg+.085*lumps.rg;
       roughness.x+=fade*scuff.r*(.085+.15*pressure);
@@ -47299,8 +47358,10 @@ function mobileVisibility(scene, groups, casters) {
         float angle=max(dot(normalSnow,h),0.);
         shine+=pow(angle,62.)*min(1.,132./len2)*(1.-smoothstep(230.,1250.,len2));
       }
-      float micro=smoothstep(.32,.498,fine.a)*smoothstep(.10,.36,crust.b);
-      lit*=1.+(.042+.28*pressure)*shine+micro*.33;
+      float snowSparkle=(1.-step(.01,isTarmac))*(1.-step(.01,wetness))*step(.7,roadAlbedo.r);
+      float micro=smoothstep(.32,.498,fine.a)*smoothstep(.10,.36,crust.b)*snowSparkle;
+      float specGain=mix(.042+.28*pressure,.55+.85*pressure,wetness)*(1.-bank*.7);
+      lit*=1.+specGain*shine+micro*.33;
       ${lastLantern ? `      if(lanternArc.w>0.){
         float arc=clamp(-P.z-lanternArc.x,0.,lanternArc.z)*lanternArc.w;
         float sky=sin(arc);
@@ -47308,7 +47369,7 @@ function mobileVisibility(scene, groups, casters) {
         float bendLight=sky*(.18+.82*sky);
         lit+=base*vec3(.132,.162,.204)*bendLight*(.34+.66*lane);
       }` : ""}
-      lit=driftOverRoad(lit,P);
+      if(groundMist>.01){ vec3 dLit=driftOverRoad(lit,P); lit=mix(lit,dLit,groundMist); }
 #ifdef WAVE_HORIZON
       float outer=smoothstep(65.,94.,abs(vRoadData.x));
       vec3 fogPoint=mix(P,rimPoint,outer);
@@ -48823,47 +48884,76 @@ function mobileVisibility(scene, groups, casters) {
       return updateArms;
     }
 
-    // ── Iconic Rally Tracks Catalog (track, surrounding trees & lights only) ──
+    // ── Iconic Rally Tracks Catalog (track, surrounding trees, lights & soil/weather only) ──
     const RALLY_TRACKS = [
       {
         id: "turini",
         name: "Col de Turini",
         location: "Monte Carlo, France",
-        surface: "Icy alpine pass · narrow switchbacks",
-        lighting: "Alpine blue-white & warm sodium",
+        surface: "Patchy alpine tarmac · black ice",
+        lighting: "Icy blue-white & warm sodium",
         halfWidth: 4.30,
         lampSpacing: 38,
-        lampRatio: 0.48,
-        lampA: [0.78, 0.89, 1.04],
-        lampB: [1.52, 0.72, 0.22],
-        fogA: [0.80, 0.91, 1.08],
-        fogB: [1.58, 0.70, 0.21],
-        bulbA: [7.6, 8.6, 10.2],
-        bulbB: [12.4, 5.8, 1.9],
-        skyTint: [0.78, 0.90, 1.18],
-        skyBase: 0.44,
+        lampRatio: 0.45,
+        lampA: [0.76, 0.90, 1.08],
+        lampB: [1.56, 0.72, 0.20],
+        fogA: [0.78, 0.92, 1.12],
+        fogB: [1.62, 0.70, 0.19],
+        bulbA: [7.6, 9.0, 10.6],
+        bulbB: [12.6, 5.8, 1.8],
+        headTint: [0.94, 0.96, 1.05],
+        skyTint: [0.72, 0.88, 1.24],
+        skyBase: 0.40,
+        fogAir: [0.00028, 0.00046, 0.00086],
+        fogClear: [0.0014, 0.0019, 0.0029],
+        fogDens: 0.92,
+        // Surface shaders (linear albedo)
+        roadAlbedo: [0.16, 0.18, 0.22],
+        rutAlbedo: [0.10, 0.12, 0.15],
+        bankAlbedo: [0.76, 0.81, 0.88],
+        floorAlbedo: [0.64, 0.70, 0.78],
+        // [tarmacFlag, wetness, icePatch, markings (1=dashed, 2=dbl-yellow, 3=edge-only)]
+        surfaceMix: [1.0, 0.65, 1.0, 3.0],
+        bankScale: 0.56,
+        rutScale: 0.14,
+        groundMist: 0.28,
+        // Trees (lightly frosted alpine blue-pine)
+        foliageTint: [0.34, 0.48, 0.46],
+        barkTint: [0.85, 0.82, 0.80],
+        treeSnowKeep: 0.52,
         treeOffset: -0.45,
+        // Weather: [flakeDensity, fallSpeedMult, streakMult, dustMode]
+        precip: [0.46, 1.1, 1.1, 0.0],
+        sprayTint: [0.92, 0.95, 1.0],
+        glassRate: 0.30,
+        glassSnow: 1,
+        // Physics
+        muBase: 0.74,
+        iceDip: 0.29,
+        dragBase: 0.009,
+        loosePenalty: 0.13,
+        roughScale: 0.55,
         sectorL: 720,
-        sectorD: 790,
+        sectorD: 792,
         climbPerSector: 0,
         sectors: [
           {
-            turns: [[0.06, 0.20, 1.15, 0.75], [0.23, 0.39, -1.28, 0.85], [0.43, 0.59, 1.24, 0.82], [0.64, 0.79, -1.18, 0.78], [0.84, 0.96, 0, 0.3]],
-            heights: [[0.30, 11.5], [0.62, 4.2]],
-            openings: [{ side: -1, centre: 0.48, span: 68, width: 14 }]
+            turns: [[0.03, 0.17, 1.24, 0.80], [0.20, 0.37, -1.32, 0.88], [0.41, 0.57, 1.28, 0.84], [0.62, 0.78, -1.22, 0.80], [0.83, 0.96, 0, 0.3]],
+            heights: [[0.28, 12.5], [0.62, 4.0]],
+            openings: [{ side: -1, centre: 0.46, span: 68, width: 15 }]
           },
           {
-            turns: [[0.05, 0.19, -1.22, 0.80], [0.22, 0.36, 1.32, 0.88], [0.40, 0.53, -0.46, 0.40], [0.56, 0.73, 1.30, 0.86], [0.78, 0.95, 0, 0.25]],
-            heights: [[0.34, 15.0], [0.70, 6.5]],
+            turns: [[0.04, 0.19, -1.26, 0.82], [0.22, 0.36, 1.34, 0.90], [0.40, 0.53, -0.46, 0.40], [0.56, 0.73, 1.32, 0.88], [0.78, 0.95, 0, 0.25]],
+            heights: [[0.34, 15.5], [0.70, 6.0]],
             openings: [{ side: 1, centre: 0.32, span: 75, width: 16 }]
           },
           {
-            turns: [[0.06, 0.21, 1.26, 0.84], [0.25, 0.42, -1.34, 0.90], [0.46, 0.60, 1.12, 0.72], [0.64, 0.80, -1.25, 0.85], [0.83, 0.96, 0, 0.2]],
-            heights: [[0.28, -9.0], [0.66, 3.8]],
+            turns: [[0.05, 0.20, 1.28, 0.84], [0.24, 0.41, -1.36, 0.90], [0.45, 0.60, 1.16, 0.74], [0.64, 0.80, -1.28, 0.85], [0.83, 0.96, 0, 0.2]],
+            heights: [[0.28, -9.5], [0.66, 3.8]],
             glade: { centre: 0.52, span: 64, width: 13 }
           },
           {
-            turns: [[0.07, 0.22, -1.14, 0.70], [0.26, 0.40, 1.24, 0.80], [0.44, 0.61, -1.30, 0.88], [0.65, 0.81, 1.16, 0.74], [0.85, 0.96, 0, 0.25]],
+            turns: [[0.06, 0.21, -1.16, 0.72], [0.25, 0.40, 1.26, 0.80], [0.44, 0.61, -1.32, 0.88], [0.65, 0.81, 1.18, 0.74], [0.85, 0.96, 0, 0.25]],
             heights: [[0.36, -6.5], [0.68, -11.5]],
             openings: [{ side: -1, centre: 0.68, span: 70, width: 15 }]
           }
@@ -48873,43 +48963,71 @@ function mobileVisibility(scene, groups, casters) {
         id: "ouninpohja",
         name: "Ouninpohja",
         location: "Rally Finland",
-        surface: "Fast flowing snow · big blind crests",
-        lighting: "Nordic twilight white & pale amber",
+        surface: "Fast packed ochre gravel · blind crests",
+        lighting: "Nordic twilight white & pale gold",
         halfWidth: 5.20,
         lampSpacing: 52,
-        lampRatio: 0.34,
-        lampA: [0.86, 0.93, 1.04],
-        lampB: [1.34, 0.82, 0.38],
-        fogA: [0.88, 0.95, 1.06],
-        fogB: [1.40, 0.80, 0.35],
-        bulbA: [8.3, 8.9, 9.8],
-        bulbB: [10.8, 6.6, 3.0],
-        skyTint: [0.84, 0.96, 1.15],
-        skyBase: 0.50,
-        treeOffset: 0.35,
+        lampRatio: 0.35,
+        lampA: [0.88, 0.95, 1.06],
+        lampB: [1.38, 0.86, 0.42],
+        fogA: [0.90, 0.96, 1.08],
+        fogB: [1.44, 0.84, 0.38],
+        bulbA: [8.4, 9.0, 10.0],
+        bulbB: [11.2, 6.8, 3.2],
+        headTint: [1.0, 0.90, 0.74],
+        skyTint: [0.86, 1.00, 1.28],
+        skyBase: 0.56,
+        fogAir: [0.0012, 0.0018, 0.0032],
+        fogClear: [0.0032, 0.0044, 0.0068],
+        fogDens: 0.84,
+        // Warm Nordic golden-brown packed gravel & mossy spruce floor (NO snow!)
+        roadAlbedo: [0.64, 0.48, 0.30],
+        rutAlbedo: [0.34, 0.23, 0.13],
+        bankAlbedo: [0.28, 0.40, 0.17],
+        floorAlbedo: [0.16, 0.27, 0.11],
+        surfaceMix: [0.0, 0.04, 0.0, 0.0],
+        bankScale: 0.32,
+        rutScale: 0.55,
+        groundMist: 0.16,
+        // Lush snow-FREE Finnish spruce & warm pine bark
+        foliageTint: [0.34, 0.58, 0.30],
+        barkTint: [1.06, 0.74, 0.52],
+        treeSnowKeep: 0.0,
+        treeOffset: 0.40,
+        // Dry gravel dust plumes — zero falling snow!
+        precip: [0.0, 0.8, 0.6, 1.0],
+        sprayTint: [0.95, 0.78, 0.52],
+        glassRate: 0.0,
+        glassSnow: 0,
+        // Fast planted gravel
+        muBase: 0.68,
+        iceDip: 0.0,
+        dragBase: 0.011,
+        loosePenalty: 0.14,
+        roughScale: 0.95,
         sectorL: 720,
         sectorD: 738,
         climbPerSector: 0,
         sectors: [
           {
-            turns: [[0.08, 0.25, 0.68, 0.60], [0.30, 0.49, -0.78, 0.72], [0.54, 0.71, 0.72, 0.64], [0.78, 0.94, 0, 0.25]],
-            heights: [[0.33, 14.0], [0.66, -2.5]],
-            hill: { peak: 20.5, summit: 0.48 },
-            openings: [{ side: 1, centre: 0.52, span: 65, width: 12 }]
+            turns: [[0.06, 0.24, 0.68, 0.62], [0.29, 0.48, -0.78, 0.74], [0.53, 0.70, 0.72, 0.64], [0.78, 0.94, 0, 0.25]],
+            heights: [[0.33, 14.5], [0.66, -2.5]],
+            hill: { peak: 21.0, summit: 0.46 },
+            openings: [{ side: 1, centre: 0.50, span: 68, width: 13 }]
           },
           {
-            turns: [[0.06, 0.24, -0.62, 0.55], [0.31, 0.50, 0.86, 0.78], [0.55, 0.74, -0.68, 0.62], [0.80, 0.95, 0, 0.20]],
-            heights: [[0.34, 8.0], [0.68, -6.5]],
-            glade: { centre: 0.46, span: 108, width: 20 }
+            turns: [[0.05, 0.23, -0.62, 0.55], [0.30, 0.49, 0.86, 0.78], [0.55, 0.74, -0.68, 0.62], [0.80, 0.95, 0, 0.20]],
+            heights: [[0.34, 8.5], [0.68, -6.5]],
+            glade: { centre: 0.46, span: 112, width: 22 }
           },
           {
-            turns: [[0.07, 0.22, 0.80, 0.72], [0.28, 0.46, -0.58, 0.50], [0.52, 0.68, 0.90, 0.80], [0.76, 0.94, 0, 0.30]],
+            turns: [[0.06, 0.22, 0.80, 0.72], [0.28, 0.46, -0.58, 0.50], [0.52, 0.68, 0.90, 0.80], [0.76, 0.94, 0, 0.30]],
             heights: [[0.32, 16.5], [0.66, -4.0]],
-            hill: { peak: 22.0, summit: 0.42 },
+            hill: { peak: 22.5, summit: 0.42 },
             openings: [{ side: -1, centre: 0.38, span: 72, width: 14 }]
           },
           {
-            turns: [[0.09, 0.28, -0.74, 0.65], [0.34, 0.53, 0.66, 0.58], [0.58, 0.75, -0.82, 0.75], [0.81, 0.95, 0, 0.20]],
+            turns: [[0.08, 0.27, -0.74, 0.65], [0.34, 0.53, 0.66, 0.58], [0.58, 0.75, -0.82, 0.75], [0.81, 0.95, 0, 0.20]],
             heights: [[0.35, -7.5], [0.67, 10.5]],
             hill: { peak: 17.5, summit: 0.58 },
             openings: [{ side: 1, centre: 0.66, span: 68, width: 13 }]
@@ -48920,32 +49038,61 @@ function mobileVisibility(scene, groups, casters) {
         id: "fafe",
         name: "Fafe",
         location: "Rally Portugal",
-        surface: "Flowing hillside · iconic crest jump",
-        lighting: "Warm golden amber & tungsten white",
+        surface: "Loose terracotta dirt · crest jump",
+        lighting: "Warm golden dusk & amber tungsten",
         halfWidth: 4.95,
         lampSpacing: 46,
-        lampRatio: 0.64,
-        lampA: [0.95, 0.90, 0.82],
-        lampB: [1.62, 0.74, 0.20],
-        fogA: [0.96, 0.91, 0.84],
-        fogB: [1.68, 0.72, 0.19],
-        bulbA: [9.0, 8.5, 7.6],
-        bulbB: [13.0, 5.9, 1.7],
-        skyTint: [1.14, 0.92, 0.76],
-        skyBase: 0.46,
-        treeOffset: 0.55,
+        lampRatio: 0.72,
+        lampA: [1.02, 0.90, 0.72],
+        lampB: [1.72, 0.74, 0.18],
+        fogA: [1.04, 0.92, 0.74],
+        fogB: [1.78, 0.70, 0.16],
+        bulbA: [9.4, 8.2, 6.4],
+        bulbB: [13.8, 5.8, 1.5],
+        headTint: [1.06, 0.88, 0.62],
+        skyTint: [1.38, 0.88, 0.58],
+        skyBase: 0.50,
+        fogAir: [0.0022, 0.0010, 0.00045],
+        fogClear: [0.0068, 0.0034, 0.0013],
+        fogDens: 0.88,
+        // Vivid warm Portuguese terracotta / red-ochre clay dirt (NO snow!)
+        roadAlbedo: [0.78, 0.36, 0.15],
+        rutAlbedo: [0.38, 0.15, 0.06],
+        bankAlbedo: [0.48, 0.33, 0.15],
+        floorAlbedo: [0.28, 0.24, 0.11],
+        surfaceMix: [0.0, 0.02, 0.0, 0.0],
+        bankScale: 0.34,
+        rutScale: 0.80,
+        groundMist: 0.22,
+        // Dry olive/maritime pine forest (NO snow!)
+        foliageTint: [0.46, 0.52, 0.26],
+        barkTint: [1.05, 0.78, 0.56],
+        treeSnowKeep: 0.0,
+        treeOffset: 0.60,
+        // Warm terracotta dust spray — zero falling snow!
+        precip: [0.0, 0.7, 0.5, 1.0],
+        sprayTint: [1.15, 0.62, 0.30],
+        glassRate: 0.0,
+        glassSnow: 0,
+        // Tail-happy loose sandy dirt
+        muBase: 0.61,
+        iceDip: 0.0,
+        dragBase: 0.017,
+        loosePenalty: 0.16,
+        roughScale: 1.38,
         sectorL: 720,
         sectorD: 746,
         climbPerSector: 0,
         sectors: [
           {
-            turns: [[0.06, 0.21, 0.84, 0.72], [0.27, 0.45, -0.92, 0.78], [0.50, 0.66, 0.64, 0.52], [0.71, 0.83, -0.86, 0.72], [0.86, 0.96, 0, 0.20]],
-            heights: [[0.34, 9.5], [0.66, -4.5]],
-            glade: { centre: 0.48, span: 96, width: 19 }
+            turns: [[0.04, 0.20, 0.86, 0.72], [0.26, 0.44, -0.94, 0.80], [0.49, 0.65, 0.66, 0.52], [0.70, 0.83, -0.88, 0.74], [0.86, 0.96, 0, 0.20]],
+            heights: [[0.34, 10.5], [0.66, -4.5]],
+            hill: { peak: 22.0, summit: 0.36 },
+            glade: { centre: 0.48, span: 100, width: 20 }
           },
           {
-            turns: [[0.08, 0.24, -0.76, 0.68], [0.31, 0.46, 0.34, 0.30], [0.50, 0.68, 0.95, 0.82], [0.74, 0.93, 0, 0.25]],
-            heights: [[0.30, 12.0], [0.68, -3.5]],
+            turns: [[0.07, 0.24, -0.78, 0.68], [0.31, 0.46, 0.34, 0.30], [0.50, 0.68, 0.96, 0.82], [0.74, 0.93, 0, 0.25]],
+            heights: [[0.30, 12.5], [0.68, -3.5]],
             hill: { peak: 21.5, summit: 0.52 },
             glade: { centre: 0.54, span: 112, width: 22 }
           },
@@ -48957,7 +49104,7 @@ function mobileVisibility(scene, groups, casters) {
           {
             turns: [[0.07, 0.24, -0.82, 0.70], [0.29, 0.47, 0.88, 0.76], [0.52, 0.70, -0.94, 0.80], [0.76, 0.94, 0, 0.25]],
             heights: [[0.32, 11.0], [0.66, -6.0]],
-            hill: { peak: 16.0, summit: 0.45 },
+            hill: { peak: 16.5, summit: 0.45 },
             glade: { centre: 0.38, span: 90, width: 18 }
           }
         ]
@@ -48966,44 +49113,72 @@ function mobileVisibility(scene, groups, casters) {
         id: "acropolis",
         name: "Acropolis / Argolis",
         location: "Greece",
-        surface: "Technical rocky stage · wide clearings",
-        lighting: "Warm sodium-amber & ivory white",
+        surface: "Rough pale limestone gravel · rocky",
+        lighting: "Hot sodium-amber & sun-bleached ivory",
         halfWidth: 4.55,
         lampSpacing: 48,
-        lampRatio: 0.70,
-        lampA: [0.96, 0.92, 0.82],
-        lampB: [1.66, 0.70, 0.16],
-        fogA: [0.98, 0.93, 0.82],
-        fogB: [1.72, 0.68, 0.16],
-        bulbA: [9.0, 8.6, 7.4],
-        bulbB: [13.4, 5.5, 1.4],
-        skyTint: [1.18, 0.94, 0.72],
-        skyBase: 0.45,
-        treeOffset: 1.10,
+        lampRatio: 0.76,
+        lampA: [1.04, 0.96, 0.80],
+        lampB: [1.74, 0.72, 0.14],
+        fogA: [1.06, 0.98, 0.80],
+        fogB: [1.80, 0.70, 0.14],
+        bulbA: [9.6, 8.9, 7.2],
+        bulbB: [14.0, 5.6, 1.3],
+        headTint: [1.04, 0.92, 0.72],
+        skyTint: [1.30, 1.02, 0.66],
+        skyBase: 0.48,
+        fogAir: [0.0018, 0.0013, 0.00065],
+        fogClear: [0.0052, 0.0038, 0.0018],
+        fogDens: 0.80,
+        // Dry warm sun-baked Greek limestone & ochre gravel (NO snow!)
+        roadAlbedo: [0.80, 0.62, 0.36],
+        rutAlbedo: [0.52, 0.36, 0.20],
+        bankAlbedo: [0.62, 0.45, 0.24],
+        floorAlbedo: [0.36, 0.28, 0.16],
+        surfaceMix: [0.0, 0.0, 0.0, 0.0],
+        bankScale: 0.38,
+        rutScale: 0.95,
+        groundMist: 0.20,
+        // Dry Mediterranean sage-olive foliage (NO snow!)
+        foliageTint: [0.54, 0.58, 0.36],
+        barkTint: [1.02, 0.92, 0.78],
+        treeSnowKeep: 0.0,
+        treeOffset: 1.25,
+        // Dry pale limestone dust — zero falling snow!
+        precip: [0.0, 0.7, 0.5, 1.0],
+        sprayTint: [1.10, 0.96, 0.70],
+        glassRate: 0.0,
+        glassSnow: 0,
+        // Rough rocky Greek gravel
+        muBase: 0.58,
+        iceDip: 0.0,
+        dragBase: 0.020,
+        loosePenalty: 0.19,
+        roughScale: 2.05,
         sectorL: 720,
-        sectorD: 784,
+        sectorD: 786,
         climbPerSector: 0,
         sectors: [
           {
-            turns: [[0.06, 0.20, -1.16, 0.68], [0.24, 0.39, 1.24, 0.74], [0.43, 0.57, -1.12, 0.64], [0.61, 0.77, 1.26, 0.78], [0.82, 0.95, 0, 0.20]],
-            heights: [[0.33, 13.5], [0.66, -5.0]],
-            glade: { centre: 0.46, span: 120, width: 21 }
+            turns: [[0.03, 0.18, -1.20, 0.68], [0.22, 0.38, 1.28, 0.74], [0.42, 0.57, -1.16, 0.64], [0.61, 0.77, 1.28, 0.78], [0.82, 0.95, 0, 0.20]],
+            heights: [[0.32, 14.0], [0.66, -5.5]],
+            glade: { centre: 0.46, span: 128, width: 22 }
           },
           {
             turns: [[0.05, 0.18, 1.22, 0.72], [0.22, 0.38, -1.28, 0.80], [0.42, 0.55, 1.08, 0.60], [0.59, 0.75, -1.24, 0.76], [0.80, 0.95, 0, 0.22]],
             heights: [[0.28, -10.5], [0.64, 9.0]],
-            openings: [{ side: 1, centre: 0.30, span: 85, width: 18 }, { side: -1, centre: 0.72, span: 90, width: 20 }]
+            openings: [{ side: 1, centre: 0.30, span: 88, width: 19 }, { side: -1, centre: 0.72, span: 94, width: 21 }]
           },
           {
             turns: [[0.06, 0.21, -1.26, 0.76], [0.25, 0.40, 1.14, 0.66], [0.45, 0.62, -1.30, 0.82], [0.66, 0.81, 1.18, 0.70], [0.85, 0.96, 0, 0.20]],
             heights: [[0.35, 15.0], [0.70, 3.0]],
-            hill: { peak: 19.0, summit: 0.50 },
-            glade: { centre: 0.60, span: 110, width: 22 }
+            hill: { peak: 19.5, summit: 0.50 },
+            glade: { centre: 0.60, span: 112, width: 22 }
           },
           {
             turns: [[0.07, 0.22, 1.12, 0.64], [0.26, 0.42, -1.20, 0.72], [0.46, 0.60, 1.22, 0.74], [0.64, 0.80, -1.16, 0.68], [0.84, 0.96, 0, 0.20]],
             heights: [[0.32, -8.0], [0.66, -12.5]],
-            glade: { centre: 0.42, span: 100, width: 18 }
+            glade: { centre: 0.42, span: 105, width: 19 }
           }
         ]
       },
@@ -49011,27 +49186,55 @@ function mobileVisibility(scene, groups, casters) {
         id: "sweetlamb",
         name: "Sweet Lamb",
         location: "Wales, GB",
-        surface: "Fast forest bowl · tight rhythm bends",
-        lighting: "Misty slate-white & muted fog-amber",
+        surface: "Wet muddy forest gravel · rain",
+        lighting: "Misty slate-teal & fog-amber",
         halfWidth: 4.70,
         lampSpacing: 44,
-        lampRatio: 0.42,
-        lampA: [0.80, 0.88, 0.96],
-        lampB: [1.32, 0.76, 0.36],
-        fogA: [0.82, 0.90, 0.98],
-        fogB: [1.36, 0.74, 0.34],
-        bulbA: [7.5, 8.2, 8.9],
-        bulbB: [10.8, 6.2, 2.8],
-        skyTint: [0.76, 0.94, 1.00],
-        skyBase: 0.66,
-        treeOffset: -0.20,
+        lampRatio: 0.40,
+        lampA: [0.74, 0.90, 0.96],
+        lampB: [1.34, 0.78, 0.34],
+        fogA: [0.76, 0.92, 0.98],
+        fogB: [1.38, 0.76, 0.32],
+        bulbA: [7.2, 8.6, 9.0],
+        bulbB: [10.8, 6.2, 2.6],
+        headTint: [0.92, 0.94, 0.86],
+        skyTint: [0.66, 0.98, 1.04],
+        skyBase: 0.74,
+        fogAir: [0.0008, 0.0016, 0.0018],
+        fogClear: [0.0022, 0.0038, 0.0040],
+        fogDens: 1.26,
+        // Dark wet muddy brown gravel + glossy rain ruts + lush moss grass (NO snow!)
+        roadAlbedo: [0.27, 0.21, 0.14],
+        rutAlbedo: [0.11, 0.09, 0.07],
+        bankAlbedo: [0.16, 0.28, 0.14],
+        floorAlbedo: [0.10, 0.18, 0.09],
+        surfaceMix: [0.0, 0.92, 0.0, 0.0],
+        bankScale: 0.36,
+        rutScale: 1.05,
+        groundMist: 0.0,
+        // Soaking wet dark emerald pine wall (NO snow!)
+        foliageTint: [0.22, 0.48, 0.26],
+        barkTint: [0.66, 0.62, 0.56],
+        treeSnowKeep: 0.0,
+        treeOffset: -0.25,
+        // Heavy fast vertical Welsh rain streaks!
+        precip: [0.96, 4.4, 4.8, 0.0],
+        sprayTint: [0.58, 0.54, 0.46],
+        glassRate: 1.15,
+        glassSnow: 0,
+        // Slippery wet mud & clay
+        muBase: 0.54,
+        iceDip: 0.0,
+        dragBase: 0.021,
+        loosePenalty: 0.20,
+        roughScale: 1.15,
         sectorL: 720,
-        sectorD: 752,
+        sectorD: 754,
         climbPerSector: 0,
         sectors: [
           {
-            turns: [[0.06, 0.23, 0.88, 0.82], [0.27, 0.45, -1.04, 0.88], [0.49, 0.63, 1.12, 0.90], [0.68, 0.82, -0.96, 0.80], [0.85, 0.96, 0, 0.28]],
-            heights: [[0.30, -9.5], [0.66, 8.5]],
+            turns: [[0.03, 0.20, 0.94, 0.84], [0.25, 0.43, -1.08, 0.88], [0.48, 0.63, 1.16, 0.90], [0.68, 0.82, -0.98, 0.80], [0.85, 0.96, 0, 0.28]],
+            heights: [[0.30, -10.5], [0.66, 9.0]],
             openings: [{ side: -1, centre: 0.56, span: 55, width: 10 }]
           },
           {
@@ -49055,27 +49258,55 @@ function mobileVisibility(scene, groups, casters) {
         id: "mikawa",
         name: "Mikawa",
         location: "Rally Japan",
-        surface: "Narrow touge · dense enclosing forest",
-        lighting: "Crisp fluorescent white & vermilion-amber",
+        surface: "Wet mountain touge tarmac · dashed lines",
+        lighting: "Fluorescent white & vermilion-orange",
         halfWidth: 4.15,
         lampSpacing: 34,
-        lampRatio: 0.44,
-        lampA: [0.84, 0.94, 1.00],
-        lampB: [1.62, 0.56, 0.24],
-        fogA: [0.86, 0.96, 1.02],
-        fogB: [1.68, 0.54, 0.22],
-        bulbA: [8.4, 9.3, 9.8],
-        bulbB: [13.2, 4.4, 1.9],
-        skyTint: [0.80, 0.86, 1.08],
-        skyBase: 0.42,
-        treeOffset: -0.55,
+        lampRatio: 0.48,
+        lampA: [0.82, 0.96, 1.06],
+        lampB: [1.74, 0.46, 0.16],
+        fogA: [0.84, 0.98, 1.08],
+        fogB: [1.80, 0.44, 0.15],
+        bulbA: [8.4, 9.6, 10.6],
+        bulbB: [14.2, 3.8, 1.3],
+        headTint: [0.96, 0.97, 1.04],
+        skyTint: [0.76, 0.72, 1.24],
+        skyBase: 0.40,
+        fogAir: [0.00045, 0.00038, 0.00095],
+        fogClear: [0.0014, 0.0012, 0.0028],
+        fogDens: 1.02,
+        // Glossy wet obsidian charcoal tarmac + crisp white edge & dashed center lines!
+        roadAlbedo: [0.13, 0.14, 0.17],
+        rutAlbedo: [0.08, 0.09, 0.11],
+        bankAlbedo: [0.22, 0.26, 0.20],
+        floorAlbedo: [0.11, 0.17, 0.12],
+        surfaceMix: [1.0, 0.95, 0.0, 1.0],
+        bankScale: 0.26,
+        rutScale: 0.08,
+        groundMist: 0.0,
+        // Dense dark wet Japanese cedar walls (NO snow!)
+        foliageTint: [0.20, 0.42, 0.28],
+        barkTint: [0.72, 0.60, 0.50],
+        treeSnowKeep: 0.0,
+        treeOffset: -0.58,
+        // Crisp light mountain drizzle
+        precip: [0.44, 3.6, 4.0, 0.0],
+        sprayTint: [0.72, 0.76, 0.84],
+        glassRate: 0.46,
+        glassSnow: 0,
+        // High-grip wet touge tarmac
+        muBase: 0.86,
+        iceDip: 0.0,
+        dragBase: 0.008,
+        loosePenalty: 0.12,
+        roughScale: 0.35,
         sectorL: 720,
-        sectorD: 794,
+        sectorD: 796,
         climbPerSector: 0,
         sectors: [
           {
-            turns: [[0.05, 0.16, 1.24, 0.82], [0.19, 0.32, -1.32, 0.88], [0.35, 0.47, 1.26, 0.84], [0.50, 0.63, -1.30, 0.86], [0.66, 0.79, 1.22, 0.80], [0.83, 0.96, 0, 0.25]],
-            heights: [[0.32, 7.5], [0.66, -4.5]]
+            turns: [[0.03, 0.15, 1.28, 0.84], [0.18, 0.31, -1.34, 0.90], [0.34, 0.47, 1.28, 0.84], [0.50, 0.63, -1.30, 0.86], [0.66, 0.79, 1.24, 0.80], [0.83, 0.96, 0, 0.25]],
+            heights: [[0.32, 8.0], [0.66, -4.5]]
           },
           {
             turns: [[0.05, 0.17, -1.26, 0.84], [0.20, 0.33, 1.34, 0.90], [0.36, 0.49, -0.42, 0.38], [0.52, 0.65, -1.28, 0.86], [0.68, 0.81, 1.24, 0.82], [0.84, 0.96, 0, 0.22]],
@@ -49095,34 +49326,62 @@ function mobileVisibility(scene, groups, casters) {
         id: "pikespeak",
         name: "Pikes Peak Hill Climb",
         location: "Colorado, USA",
-        surface: "Wide sweepers · opening alpine treeline",
-        lighting: "High-altitude icy white & sky-blue glow",
+        surface: "High-altitude paved tarmac · double yellow",
+        lighting: "Crystal-clear icy white & thin alpine air",
         halfWidth: 5.35,
         lampSpacing: 56,
-        lampRatio: 0.22,
-        lampA: [0.90, 0.95, 1.08],
-        lampB: [1.18, 0.92, 0.68],
-        fogA: [0.92, 0.97, 1.12],
-        fogB: [1.22, 0.90, 0.65],
-        bulbA: [8.8, 9.3, 10.6],
-        bulbB: [9.8, 7.6, 5.4],
-        skyTint: [0.74, 0.90, 1.26],
-        skyBase: 0.34,
-        treeOffset: 0.60,
+        lampRatio: 0.20,
+        lampA: [0.90, 0.96, 1.12],
+        lampB: [1.14, 0.96, 0.72],
+        fogA: [0.92, 0.98, 1.15],
+        fogB: [1.18, 0.94, 0.68],
+        bulbA: [9.0, 9.6, 11.2],
+        bulbB: [9.6, 7.8, 5.6],
+        headTint: [0.98, 0.99, 1.06],
+        skyTint: [0.58, 0.88, 1.50],
+        skyBase: 0.32,
+        fogAir: [0.0006, 0.0012, 0.0030],
+        fogClear: [0.0022, 0.0038, 0.0072],
+        fogDens: 0.66,
+        // Clean light-charcoal highway asphalt + double-yellow center + white edge lines!
+        roadAlbedo: [0.22, 0.24, 0.27],
+        rutAlbedo: [0.15, 0.16, 0.18],
+        bankAlbedo: [0.46, 0.44, 0.41],
+        floorAlbedo: [0.30, 0.31, 0.28],
+        surfaceMix: [1.0, 0.22, 0.0, 2.0],
+        bankScale: 0.28,
+        rutScale: 0.06,
+        groundMist: 0.0,
+        // Crisp silver-spruce thinning into alpine treeline
+        foliageTint: [0.32, 0.50, 0.42],
+        barkTint: [0.88, 0.84, 0.80],
+        treeSnowKeep: 0.10,
+        treeOffset: 0.65,
+        // Clear dry high-altitude mountain air!
+        precip: [0.0, 1.0, 0.8, 1.0],
+        sprayTint: [0.80, 0.80, 0.78],
+        glassRate: 0.0,
+        glassSnow: 0,
+        // Highest-grip smooth hill-climb tarmac
+        muBase: 0.90,
+        iceDip: 0.0,
+        dragBase: 0.008,
+        loosePenalty: 0.14,
+        roughScale: 0.32,
         sectorL: 720,
         sectorD: 752,
         climbPerSector: 24,
         altGlade: true,
         sectors: [
           {
-            turns: [[0.07, 0.24, 0.74, 0.70], [0.30, 0.49, -0.82, 0.75], [0.54, 0.71, 0.80, 0.72], [0.77, 0.94, 0, 0.25]],
+            turns: [[0.06, 0.23, 0.76, 0.72], [0.29, 0.48, -0.84, 0.76], [0.53, 0.70, 0.82, 0.74], [0.77, 0.94, 0, 0.25]],
             heights: [[0.33, 9.0], [0.67, 18.0]],
-            openings: [{ side: -1, centre: 0.50, span: 65, width: 10 }]
+            openings: [{ side: -1, centre: 0.50, span: 68, width: 12 }]
           },
           {
             turns: [[0.06, 0.22, -0.92, 0.78], [0.27, 0.45, 0.98, 0.82], [0.50, 0.67, -0.96, 0.80], [0.73, 0.93, 0, 0.25]],
             heights: [[0.34, 11.0], [0.68, 20.5]],
-            glade: { centre: 0.50, span: 110, width: 16 }
+            glade: { centre: 0.50, span: 112, width: 18 }
           },
           {
             turns: [[0.06, 0.20, 1.08, 0.84], [0.24, 0.41, -1.16, 0.88], [0.46, 0.62, 1.12, 0.85], [0.66, 0.82, -1.04, 0.82], [0.85, 0.96, 0, 0.25]],
@@ -49147,7 +49406,7 @@ function mobileVisibility(scene, groups, casters) {
     function buildStagePreviewPath(def, width = 300, height = 56) {
       const L = def.sectorL || 720, count = def.sectors.length;
       const xs = [], ys = [];
-      let x = 0, elev = 0;
+      let x = 0;
       const steps = 28;
       for (let i = 0; i < count; i++) {
         const sec = def.sectors[i];
@@ -49162,6 +49421,9 @@ function mobileVisibility(scene, groups, casters) {
           end = t.b;
           return out;
         });
+        const eBase = def.climbPerSector ? i * def.climbPerSector : 0;
+        const eNext = def.climbPerSector ? (i + 1) * def.climbPerSector : 0;
+        const ePts = [[0, eBase], ...(sec.heights || []).map(([u, hy]) => [u, eBase + hy]), [1, eNext]];
         for (let k = 0; k < steps; k++) {
           const s = k / steps * L;
           let px = sx;
@@ -49175,16 +49437,13 @@ function mobileVisibility(scene, groups, casters) {
           }
           xs.push(px);
           const f = k / steps;
-          const pts = [[0, def.climbPerSector ? i * def.climbPerSector : 0], ...(sec.heights || []).map(([u, hy]) => [u, (def.climbPerSector ? i * def.climbPerSector : 0) + hy]), [1, def.climbPerSector ? (i + 1) * def.climbPerSector : 0]];
           let j = 0;
-          while (j < pts.length - 2 && f >= pts[j + 1][0]) j++;
-          const [u0, y0] = pts[j], [u1, y1] = pts[j + 1];
+          while (j < ePts.length - 2 && f >= ePts[j + 1][0]) j++;
+          const [u0, y0] = ePts[j], [u1, y1] = ePts[j + 1];
           const tt = Math.max(0, Math.min(1, (f - u0) / Math.max(1e-4, u1 - u0)));
-          const sm = tt * tt * tt * (10 + tt * (6 * tt - 15));
-          ys.push(y0 + (y1 - y0) * sm);
+          ys.push(y0 + (y1 - y0) * (tt * tt * tt * (10 + tt * (6 * tt - 15))));
         }
         x = sx;
-        elev += def.climbPerSector || 0;
       }
       xs.push(xs[0]); ys.push(ys[0]);
       const lo = Math.min(...xs), hi = Math.max(...xs), spanX = Math.max(1, hi - lo);
@@ -49211,8 +49470,7 @@ function mobileVisibility(scene, groups, casters) {
         return noise(i, 8) * 18 - 15;
       };
       const edgeY = (i) => {
-        if (i <= 0) return 0;
-        if (isLoop) return 0;
+        if (i <= 0 || isLoop) return 0;
         if (def.climbPerSector) return i * def.climbPerSector;
         return noise(i, 9) * 10 - 5;
       };
@@ -49226,12 +49484,11 @@ function mobileVisibility(scene, groups, casters) {
         const start = i * L, base = i * D, x0 = edgeX(i), y0 = edgeY(i), y1 = edgeY(i + 1);
         const turns = tpl.turns.map(([aF, bF, kNorm, bank], j) => {
           const jitter = vary ? (noise(i, 40 + j) - 0.5) * 0.018 : 0;
-          const a = start + Math.max(0.03, Math.min(0.92, aF + jitter)) * L;
+          const a = start + Math.max(0.025, Math.min(0.92, aF + jitter)) * L;
           const b = start + Math.max(0.06, Math.min(0.97, bF + jitter)) * L;
           const kScale = vary ? 0.88 + 0.24 * noise(i, 60 + j) : 1;
           return { a, b: Math.max(a + 32, b), k: j === tpl.turns.length - 1 ? 0 : flip * kNorm * kScale, bank };
         });
-        // Guarantee monotonic non-overlapping turn intervals.
         for (let j = 1; j < turns.length; j++) {
           if (turns[j].a < turns[j - 1].b + 8) {
             turns[j].a = turns[j - 1].b + 8;
@@ -49425,10 +49682,21 @@ function mobileVisibility(scene, groups, casters) {
     const customTrack = parseTrackHash(raceHash);
     const isCustomLoop = !!(customTrack && customTrack.mode === "loop");
     const isCustomEndless = !!(customTrack && customTrack.mode === "endless");
-    const trackHalfWidth = customTrack ? customTrack.def.halfWidth : 4.86;
-    const trackTreeOffset = customTrack ? (customTrack.def.treeOffset || 0) : 0;
-    const trackLoopLength = isCustomLoop ? customTrack.def.sectorD * customTrack.def.sectors.length : 0;
-    const trackLoopStation = isCustomLoop ? customTrack.def.sectorL * customTrack.def.sectors.length : 0;
+    const trackDef = customTrack?.def || null;
+    const trackHalfWidth = trackDef ? trackDef.halfWidth : 4.86;
+    const trackTreeOffset = trackDef ? (trackDef.treeOffset || 0) : 0;
+    const trackBankScale = trackDef ? (trackDef.bankScale ?? 1.0) : 1.0;
+    const trackRutScale = trackDef ? (trackDef.rutScale ?? 1.0) : 1.0;
+    const trackGroundMist = trackDef ? (trackDef.groundMist ?? 1.0) : 1.0;
+    const trackGlassRate = trackDef ? (trackDef.glassRate ?? 1.0) : 1.0;
+    const trackGlassSnow = trackDef ? (trackDef.glassSnow ?? 1) : 1;
+    const trackMuBase = trackDef ? (trackDef.muBase ?? 0.583) : 0.583;
+    const trackIceDip = trackDef ? (trackDef.iceDip ?? 0.0) : 0.0;
+    const trackDragBase = trackDef ? (trackDef.dragBase ?? 0.014) : 0.014;
+    const trackLoosePenalty = trackDef ? (trackDef.loosePenalty ?? 0.157) : 0.157;
+    const trackRoughScale = trackDef ? (trackDef.roughScale ?? 1.0) : 1.0;
+    const trackLoopLength = isCustomLoop ? trackDef.sectorD * trackDef.sectors.length : 0;
+    const trackLoopStation = isCustomLoop ? trackDef.sectorL * trackDef.sectors.length : 0;
     const endless = customTrack ? true : raceHash !== "#sprint";
     const lastLantern = !customTrack && endless;
     const seedParam = /^#rally=([0-9a-f]{8})$/i.exec(raceHash);
@@ -49851,7 +50119,8 @@ ${lastLantern ? ` vec3 streetHue(float kind){
    if(kind<2.5)return roseLamp;
    return mix(vec3(${lanternFirst.toArray().join(",")}),vec3(${lanternLast.toArray().join(",")}),(kind-3.)/9.);
  }
-` : ""} uniform vec3 lampColA, lampColB, lampFogA, lampFogB;
+` : ""} uniform vec3 lampColA, lampColB, lampFogA, lampFogB, headTint, fogAirCol, fogClearCol;
+uniform float fogDensMult;
  vec3 lampSurfaceColor(float kind){
    return kind>1.5?${lastLantern ? "streetHue(kind)" : "roseLamp"}*1.29:mix(lampColA,lampColB,kind);
  }
@@ -49887,7 +50156,7 @@ vec3 winterLightingParts(vec3 p,vec3 n,float beamThrough,float air,out float dir
  head*=beamThrough*min(1.3,350./d2)*mix(min(1.33,nd*11.),.876,air);
  if(head>.001) head*=headShadow(p,n);
  directBeam=head;
- vec3 light=head*vec3(1.,.84,.706);
+ vec3 light=head*headTint;
  for(int i=0;i<6;i++) {
    vec4 L=lamps[i];
    if(L.w<0.)continue;
@@ -49917,7 +50186,7 @@ uniform bool unshadowedMist;
 uniform vec4 cachedRay[6];
 ${lampPathGLSL}
 float transmittance(float meters){
-  return exp(-meters*(.014+.005*skyGlow+.000053*meters))*
+  return exp(-meters*fogDensMult*(.014+.005*skyGlow+.000053*meters))*
      (1.-smoothstep(.765*fogLimit,fogLimit,meters));
 }
 vec3 fogAtLamp(int i,vec3 r,float endT){
@@ -50008,14 +50277,18 @@ vec3 winterFog(vec3 c,vec3 p) {
  // lamp integral intact, including partial occlusion on nearby boughs.
  float through=transmittance(len);
  float low=1.-smoothstep(-.035,.225,r.y);
- vec3 air=vec3(.00020,.00029,.00044)+clearing*low*vec3(.00155,.00185,.00215);
+ vec3 air=fogAirCol+low*fogClearCol*(.35+clearing*.65);
  return c*through+haze+air*(1.-through);
 }`;
     const lightUniforms = { beamMap: { value: reflectorMap() }, clearing: { value: 0 }, airTime: { value: 0 }, fogLimit: { value: 109 }, car: { value: V() }, aim: { value: V() }, beamUp: { value: V(0, 1, 0) }, lamps: { value: Array.from({ length: 6 }, () => new T.Vector4()) }, skyGlow: { value: 1 },
-      lampColA: { value: new T.Vector3(...(customTrack?.def.lampA || [0.84, 0.888, 0.966])) },
-      lampColB: { value: new T.Vector3(...(customTrack?.def.lampB || [1.47, 0.69, 0.198])) },
-      lampFogA: { value: new T.Vector3(...(customTrack?.def.fogA || [0.86, 0.917, 1.0])) },
-      lampFogB: { value: new T.Vector3(...(customTrack?.def.fogB || [1.54, 0.67, 0.193])) } };
+      lampColA: { value: new T.Vector3(...(trackDef?.lampA || [0.84, 0.888, 0.966])) },
+      lampColB: { value: new T.Vector3(...(trackDef?.lampB || [1.47, 0.69, 0.198])) },
+      lampFogA: { value: new T.Vector3(...(trackDef?.fogA || [0.86, 0.917, 1.0])) },
+      lampFogB: { value: new T.Vector3(...(trackDef?.fogB || [1.54, 0.67, 0.193])) },
+      headTint: { value: new T.Vector3(...(trackDef?.headTint || [1.0, 0.84, 0.706])) },
+      fogAirCol: { value: new T.Vector3(...(trackDef?.fogAir || [0.00020, 0.00029, 0.00044])) },
+      fogClearCol: { value: new T.Vector3(...(trackDef?.fogClear || [0.00155, 0.00185, 0.00215])) },
+      fogDensMult: { value: trackDef?.fogDens ?? 1.0 } };
     if (lastLantern) {
       lightUniforms.lanternArc = lanternArc;
       lightUniforms.wordCenter = { value: new T.Vector4(0, 0, 0, 0) };
@@ -50128,7 +50401,7 @@ vec3 winterFog(vec3 c,vec3 p) {
     }`
       });
     }
-    const white = emitter(customTrack?.def.bulbA || [8, 8.35, 8.7]), amber = emitter(customTrack?.def.bulbB || [12, 5.6, 1.77]);
+    const white = emitter(trackDef?.bulbA || [8, 8.35, 8.7]), amber = emitter(trackDef?.bulbB || [12, 5.6, 1.77]);
     const pink = emitter(roseLampColor.clone().multiplyScalar(11.35).toArray());
     const redEmitters = [];
     function lampEmitter(w2) {
@@ -50987,7 +51260,8 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
         const sn = sin(steerAngle), cs = cos(steerAngle), across = c.v + c.yawRate * z, forward = c.u - c.yawRate * b;
         const long = forward * cs + across * sn, lat = across * cs - forward * sn;
         const fz = max(420, mass * ((front ? rearDist : frontDist) * 9.81 + (front ? -1 : 1) * 0.52 * c.az) / driveWB * 0.5 - w2.side * mass * 0.52 * c.ax / (front ? 2.77 : 3.18));
-        const mu = (0.583 + 0.026 * rut + 0.019 * sin(ws * 0.131) + 9e-3 * sin(ws * 0.333 + off) - 0.157 * loose) * (front ? 1 : 1.034);
+        const iceFactor = trackIceDip > 0 ? smoothEdge(0.22, 0.62, sin(ws * 0.048) * sin(off * 0.38 + 0.6)) : 0;
+        const mu = (trackMuBase - trackIceDip * iceFactor + 0.026 * rut * trackRutScale + 0.019 * sin(ws * 0.131) + 9e-3 * sin(ws * 0.333 + off) - trackLoosePenalty * loose) * (front ? 1 : 1.034);
         const bite = pull * (1 - 0.85 * deep);
         const cap = fz * mu * (front ? 1 + 0.031 * set + 0.035 * offGas + 0.18 * c.exitGrip : 1 + 0.034 * offGas + 0.31 * c.exitGrip + 0.32 * recoveryLoad + 0.18 * c.catchHold) * (1 + (front ? 0.17 : 0.21) * bite);
         const longitudinal = front ? cap : cap * (1 + 0.22 * bite);
@@ -51015,7 +51289,7 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
         const lateral = -cap * balance * flex * (front ? 1 - 0.56 * recoveryLoad * resisting : 1 - 0.085 * pickup);
         const lock = -0.78 * cap / max(1.7, Math.hypot(lat, long));
         const fx2 = mix(driveForce, lock * long, hand), fy = mix(lateral, lock * lat, hand);
-        const surfaceDrag = (0.014 + 0.047 * loose + (0.025 + 0.075 * smoothEdge(4, 17, spd)) * deep) * fz;
+        const surfaceDrag = (trackDragBase + 0.047 * loose + (0.025 + 0.075 * smoothEdge(4, 17, spd)) * deep) * fz;
         const drag = surfaceDrag / max(1.8, Math.hypot(long, lat));
         const fl = fx2 * cs - fy * sn - drag * forward, fr = fy * cs + fx2 * sn - drag * across;
         F += fl;
@@ -51028,7 +51302,7 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
         w2.fy = fy;
         w2.slip = (w2.rolling - long) / max(3, abs(long));
         w2.lat = angle;
-        const textureHeight = mix(height, 7e-3, smoothEdge(-0.41, 0.2, beyond));
+        const textureHeight = mix(height, 7e-3, smoothEdge(-0.41, 0.2, beyond)) * trackRoughScale;
         rough += 0.25 * (textureHeight + 0.012);
         compression += 0.25 * textureHeight * z;
         weight += 0.25 * textureHeight * w2.side;
@@ -53055,7 +53329,7 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
         false,
         0.33
       );
-      add("Wind-packed snow on mirror shell", snowGeo, powder);
+      if (trackGlassSnow) add("Wind-packed snow on mirror shell", snowGeo, powder);
     }
     const slushLimit = 384, waterLineLimit = 2400;
     function makeGlassSnow(rubber, collected) {
@@ -53413,14 +53687,14 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
         const t = st.t, speed = max(0, st.speed), left = sat(st.sprayL), right = sat(st.sprayR);
         const v = min(1.48, speed / 21.5), pressure = v * v;
         const cross = -0.91 * sin(st.beta) + 0.026 * sin(4 * t);
-        const air = 10 + 131 * v;
+        const air = (10 + 131 * v) * trackGlassRate;
         airCarry += air * dt;
         while (airCarry >= 1) {
           airCarry--;
           strike(t, -0.474 + 1.585 * rand(), 0.017 + rand() * 0.5, 74e-5 + 333e-5 * rand() ** 3.25, 0.25 + 0.71 * rand());
         }
         const reachL = left * sqrt(left), reachR = right * sqrt(right), spray = reachL + reachR;
-        snow.impact(st);
+        if (trackGlassSnow) snow.impact(st);
         sprayCarry += dt * 490 * min(1.32, spray);
         while (sprayCarry >= 1) {
           sprayCarry--;
@@ -56197,7 +56471,9 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.58,str
         velocity: { value: 0 },
         carVelocity: { value: V() },
         noiseTile: { value: tile },
-        centreline: { value: snowProfileMap(T, roadX) }
+        centreline: { value: snowProfileMap(T, roadX) },
+        precipMode: { value: new T.Vector4(...(trackDef?.precip || [1.0, 1.0, 1.0, 0.0])) },
+        sprayTint: { value: new T.Vector3(...(trackDef?.sprayTint || [1.0, 1.0, 1.0])) }
       };
       const g = new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(1, 1));
       const N = 5390, slots = 2150;
@@ -56226,6 +56502,8 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.58,str
  attribute vec4 seed,originTime,launch;
  ${snowTerrainGLSL}
  uniform float time,velocity;
+ uniform vec4 precipMode;
+ uniform vec3 sprayTint;
  uniform vec3 aim,car,carVelocity,beamUp;
  ${LOW_BEAM}
  ${STREET_LAMP_GLSL}
@@ -56275,7 +56553,8 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.58,str
   }else{
     // Pick a periodic image of a fixed flake. The camera only chooses
     // which cell to draw. It never advances the flake inside that cell.
-    float fall=.62+.72*fract(71.11*z);
+    if(precipMode.x<.01||fract(seed.x*19.37+seed.z*41.1)>precipMode.x){gl_Position=vec4(3.,3.,1.,1.);return;}
+    float fall=(.62+.72*fract(71.11*z))*precipMode.y;
     float phase=11.*y+time*(.79+.44*z);
     bool nearFlake=kind>2.5;
     vec3 cell=nearFlake?vec3(21.,7.,23.):vec3(48.,13.,65.);
@@ -56318,7 +56597,7 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.58,str
     illumination+=tint*90./(dot(l,l)+1.);
   }
   ${lastLantern ? "if(wordCenter.w>0.)illumination+=lightFromWords(q,vec3(0.),1.);" : ""}
-  illumination*=mix(.72,1.05,z);
+  illumination*=mix(.72,1.05,z)*(kind<1.5?sprayTint:vec3(1.));
   vec4 v=viewMatrix*vec4(q,1.);
   if(kind<1.5){
     alpha*=smoothstep(.64,1.29,-v.z);
@@ -56336,7 +56615,7 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.58,str
    vec2 velocityXY=drift.xy+v.xy*drift.z/max(.55,-v.z);
    float rate=length(velocityXY);
    vec2 dir=rate>.001?velocityXY/rate:vec2(1.,0.);
-   float len=min(min(.218,.063*(-v.z)),rate*.0117);
+   float len=min(min(.218*max(1.,precipMode.z*.65),.063*(-v.z)*max(1.,precipMode.z*.55)),rate*.0117*precipMode.z);
    v.xy+=dir*(position.x*(radius+len)-len*.17)+vec2(-dir.y,dir.x)*position.y*radius;
    alpha*=clamp(radius/(radius+len)*2.1,.16,1.)*smoothstep(.55,1.42,-v.z);
   }else v.xy+=position.xy*radius;
@@ -61111,6 +61390,7 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
       }, dressInstruments = function() {
         const emblem = get(endless ? "chooseRally" : "chooseSprint").querySelector("svg").cloneNode(true);
         emblem.id = "routeMark";
+        if (isCustomLoop) { emblem.setAttribute("viewBox", "0 0 24 24"); emblem.innerHTML = '<path d="M4 12a8 8 0 1 1 2.4 5.7M4 12V7m0 5h5"/>'; }
         get("distance").querySelector(".row").prepend(emblem);
         get("distance").setAttribute("aria-label", endless ? "\u0411\u0435\u0441\u043A\u043E\u043D\u0435\u0447\u043D\u043E\u0435 \u0440\u0430\u043B\u043B\u0438" : "\u0421\u043F\u0440\u0438\u043D\u0442");
         const dial = get("gear").parentElement;
