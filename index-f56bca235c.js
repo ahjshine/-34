@@ -56649,7 +56649,7 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.58,str
         return (roadAt(s - vz * dt, x + vx * dt) - roadAt(s + vz * dt, x - vx * dt)) / (2 * dt);
       }
       function step(st) {
-        if (st.sprayL <= 3e-3 && st.sprayR <= 3e-3) return;
+        if (!trackGlassSnow || (st.sprayL <= 3e-3 && st.sprayR <= 3e-3)) return;
         const c = cos(st.body), s = sin(st.body);
         for (let k = 0; k < 2; k++) {
           const amount = k ? st.sprayR : st.sprayL, side = k ? 1 : -1;
