@@ -1,0 +1,84 @@
+SEVERNY LES   /   DRIVER GUIDE
+
+Open index.html in Chrome for the multilingual edition. The two
+Russian editions are classic.html and iphone-44.html. Each HTML file
+runs independently. Online features need a network connection.
+
+QUICK START
+
+Choose Endless Rally for a changing course or Sprint for a timed 2.5 km
+run. You can start as a guest. In index.html, select your name or
+Guest to edit your profile.
+
+Select Car setup or press J to open Vehicle. Choose Transmission or
+Drivetrain, then change the first row in the right panel. The diagram
+shows which wheels receive power. Changes apply immediately and are
+saved when browser storage is available. The default is Automatic + RWD.
+
+MENU AND FOCUS
+
+Press M to open the menu at the start or pause a race. Press M again
+to close the menu or resume driving. Shift+M toggles sound.
+
+The light row shows the current selection. Moving between
+categories previews their settings. Select a category to focus its rows.
+Back returns to the category, then to Race. Tap a tab, category or row
+to select it directly.
+
+Action                   Keyboard        Standard gamepad
+Change tab               Q / E           LB / RB
+Move selection           Arrows          D-pad or left stick
+Open or confirm          Enter           A
+Change value             Left / Right    D-pad Left / Right
+Back                     Esc             B
+Accessibility            F2              Y
+
+Race        Choose a course, record a run or resume driving.
+Vehicle     Change gears, drivetrain and camera settings.
+Controls    Review controls and reassign driving keys.
+Display     Adjust graphics, accessibility and the driving HUD.
+Audio       Balance engine, road and menu sounds.
+Driver      View the profile, notifications and social links.
+
+Under Display > Accessibility, adjust text size, safe area, contrast,
+brightness, motion and sound captions. Menu narration uses the voices
+available in your browser. Some settings vary by edition and device.
+
+DRIVING
+
+                         Keyboard        Gamepad         Touch
+Shift down               Z               D-pad Down      −
+Shift up                 X               D-pad Up        +
+Accelerate               W               RT              Throttle
+Brake / reverse          S               LT              Brake
+Steer                    A / D           Left stick      Left / Right
+Pause                    M / Esc         Menu            Pause icon
+
+Manual has five forward gears and an automatic clutch. Wait for the
+shift to finish before shifting again. The arrow beside MT suggests
+when to shift. Downshifts that would over-rev the engine are blocked.
+In either transmission, hold the brake after stopping to reverse.
+Use the accelerator to stop reversing and return to first gear.
+
+DRIVETRAINS
+
+RWD           Rear wheels only. The tail slides more readily under power.
+FWD           Front wheels only. Ease off the throttle to tighten a turn.
+AWD           Starts at 50% front and 50% rear. Adjusts to axle slip.
+AWD QUATTRO   Starts at 40% front and 60% rear. Adjusts to axle slip.
+4WD           Fixed 50/50 split with simulated front/rear locking.
+
+These are gameplay models. The diagram shows the starting torque split.
+Custom setups keep records locally. The original online replay format
+in index.html supports Automatic + RWD only.
+
+VERIFICATION
+
+Checked in desktop Chrome with local files, including simulated touch
+and a simulated standard gamepad. Checks covered menu navigation,
+transmission and drive selection, manual shifts, pause and resume,
+keyboard rebinding, enlarged settings text, high contrast and the
+crash and finish screens.
+
+Physical phones and controllers, screen readers,
+and every translation have not been verified.
