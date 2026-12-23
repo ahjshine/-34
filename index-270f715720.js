@@ -54895,7 +54895,7 @@ vec4 wipeMarks(vec2 p){
         const local = new T.Matrix4().copy(p.matrixWorld).invert(), a = new T.Matrix4();
         p.traverse((o) => {
           if (!o.isMesh) return;
-          const g = o.geometry;
+          const g = retained.has(o.geometry) ? o.geometry.clone() : o.geometry;
           a.multiplyMatrices(local, o.matrixWorld);
           g.applyMatrix4(a);
           if (!cache.has(o.material)) cache.set(o.material, { xyz: [], normal: [], indices: [] });
