@@ -50624,6 +50624,7 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
         crashDrag: 0,
         bankRise: 0,
         treeNote: 0,
+        impactKind: null,
         crashSpeed: 0,
         headLean: 0,
         leanSpeed: 0,
@@ -50713,6 +50714,48 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
       for (const trees of batches) for (const tree of trees) indexTrunk(tree);
     }
     // Resolve contact at the bumper, flank or tail in vehicle coordinates.
+    function solidContact(c, hit, kind, cb, sb, x, bx, bz, nx, nz, depth) {
+      c.x -= (cb * nx + sb * nz) * depth;
+      c.s -= (cb * nz - sb * nx) * depth;
+      const arm = bz * nx - bx * nz;
+      const closing = c.v * nx + c.u * nz + arm * c.yawRate;
+      if (closing <= 0) return hit;
+      const incoming = Math.hypot(c.u, c.v);
+      const nose = bz === 2.13 && nz > 0.6 && c.u > 0.55 * incoming && closing > 0.32 * incoming;
+      const fatal = nose && incoming > 70 / 3.6;
+      const push = 1.018 * closing / (1 + driveMass * arm * arm / 2480);
+      c.v -= push * nx;
+      c.u -= push * nz;
+      c.yawRate = driveClamp(c.yawRate - push * arm * driveMass / 2480, -2.35, 2.35);
+      if (!c.crashing && (closing > 0.4 || fatal)) {
+        c.impactKind = kind;
+        c.treeNote = 1.25;
+      }
+      if (!hit || closing > hit.closing) {
+        hit = {
+          kind, closing,
+          side: driveClamp(nx + 0.5 * bx * abs(nz), -1, 1),
+          arm: bz / 2.16,
+          strength: 1.88 * (1 - exp(-closing * 0.205))
+        };
+      }
+      if (fatal && !c.crashing) {
+        c.impactDistance = trackDistance(c.s);
+        c.recoveryUnlocked ||= rallyProtection(c.impactDistance);
+        c.recoverableHit = c.recoveryUnlocked;
+        c.crashing = true;
+        c.crashSide = driveClamp(x / 0.78, -1, 1);
+        c.crashAge = 0;
+        c.crashSpeed = 3.6 * incoming;
+        c.crashDrag = 20;
+        c.u *= 0.1;
+        c.v *= 0.1;
+        c.yawRate *= 0.35;
+        c.contactLoad *= 0.2;
+        c.pitchRate -= 0.44;
+      }
+      return hit;
+    }
     function stageContacts(c,dt,cb,sb) {
       let hit=null;
       const side=Math.sign(c.x)||1, shoulder=abs(c.x)-trackHalfWidth;
@@ -50721,44 +50764,14 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
         c.u*=exp(-dt*roughness*.58);
         c.v*=exp(-dt*roughness*.84);
       }
-      function resolve(kind,bx,bz,nx,nz,depth) {
-        c.x-=(cb*nx+sb*nz)*depth;
-        c.s-=(cb*nz-sb*nx)*depth;
-        const arm=bz*nx-bx*nz, inertia=driveMass/2480;
-        const closing=c.v*nx+c.u*nz+c.yawRate*arm;
-        if(closing<=0)return;
-        const incoming=Math.hypot(c.v,c.u), metal=kind==='rail';
-        const push=(metal?1.14:kind==='rock'?1.04:1.09)*closing/(1+inertia*arm*arm);
-        const friction=push*(metal?.22:.49);
-        const tangent=driveClamp((c.v*nz-c.u*nx)*.72,-friction,friction);
-        c.v-=push*nx+tangent*nz;
-        c.u-=push*nz-tangent*nx;
-        c.yawRate=driveClamp(c.yawRate-inertia*(arm*push+.32*(bz*nz+bx*nx)*tangent),-3.32,3.32);
-        const direction=driveClamp(nx+bx*abs(nz),-1,1);
-        if(!hit||closing>hit.closing)hit={kind,closing,side:direction,arm:bz/2.16,strength:2.1*(1-exp(-.19*closing))};
-        if(closing>.6){
-          c.rollRate+=.025*direction*min(closing,16);
-          c.pitchRate-=.02*nz*min(closing,20);
-        }
-        if(!c.crashing&&incoming>13&&closing>(metal?15:11.5)){
-          c.impactDistance=trackDistance(c.s);
-          c.recoverableHit=true;
-          c.crashing=true;
-          c.crashAge=0;
-          c.crashSpeed=incoming*3.6;
-          c.crashSide=direction;
-          c.crashDrag=4.4;
-          c.contactLoad*=.33;
-          c.pitchRate-=.24;
-        }
-      }
       function round(kind,x,s,radius) {
         const dx=x-c.x,ds=s-c.s;
         if(abs(dx)>2.55+radius||abs(ds)>2.55+radius)return;
         const localX=cb*dx-sb*ds,localZ=sb*dx+cb*ds;
         const bx=driveClamp(localX,-.705,.705),bz=driveClamp(localZ,-2.16,2.13);
         const rx=localX-bx,rz=localZ-bz,d=Math.hypot(rx,rz);
-        if(d<radius+.17&&d>1e-8)resolve(kind,bx,bz,rx/d,rz/d,radius+.17001-d);
+        if(d<radius+.17&&d>1e-7)
+          hit=solidContact(c,hit,kind,cb,sb,localX,bx,bz,rx/d,rz/d,radius+.17-d+1e-5);
       }
       // A continuous rail uses the most exposed point of the car, with
       // end caps only where the run stops. No bumps at panel joins.
@@ -50768,7 +50781,7 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
         const s=c.s+cb*bz-sb*bx;
         const depth=sign*(c.x+cb*bx+sb*bz-o.x)+.19;
         if(depth<=0)return;
-        if(s>=o.s&&s<o.s+4)resolve('rail',bx,bz,sign*cb,sign*sb,depth+.00001);
+        if(s>=o.s&&s<o.s+4)hit=solidContact(c,hit,'rail',cb,sb,bx,bx,bz,sign*cb,sign*sb,depth+.00001);
         else {
           const end=s<o.s?o.s:o.s+4, next=s<o.s?o.s-4:o.s+4;
           if(!stageSolids.get(Math.floor(next/40))?.some(q=>q.kind==='rail'&&q.s===next&&q.x===o.x))
@@ -50838,42 +50851,7 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
           const d2 = rx * rx + rz * rz;
           if (d2 >= r * r || d2 < 1e-14) continue;
           const d = sqrt(d2), nx = rx / d, nz = rz / d, depth = r - d + 1e-5;
-          c.x -= (cb * nx + sb * nz) * depth;
-          c.s -= (cb * nz - sb * nx) * depth;
-          const arm = bz * nx - bx * nz;
-          const closing = c.v * nx + c.u * nz + arm * c.yawRate;
-          if (closing <= 0) continue;
-          const incoming = Math.hypot(c.u, c.v);
-          const nose = bz === 2.13 && nz > 0.6 && c.u > 0.55 * incoming && closing > 0.32 * incoming;
-          const fatal = nose && incoming > 70 / 3.6;
-          const push = 1.018 * closing / (1 + driveMass * arm * arm / 2480);
-          c.v -= push * nx;
-          c.u -= push * nz;
-          c.yawRate = driveClamp(c.yawRate - push * arm * driveMass / 2480, -2.35, 2.35);
-          if (closing > 0.4) c.treeNote = 1.25;
-          if (!hit || closing > hit.closing) {
-            hit = {
-              closing,
-              side: driveClamp(nx + 0.5 * bx * abs(nz), -1, 1),
-              arm: bz / 2.16,
-              strength: 1.88 * (1 - exp(-closing * 0.205))
-            };
-          }
-          if (fatal && !c.crashing) {
-            c.impactDistance = trackDistance(c.s);
-            c.recoveryUnlocked ||= rallyProtection(c.impactDistance);
-            c.recoverableHit = c.recoveryUnlocked;
-            c.crashing = true;
-            c.crashSide = driveClamp(x / 0.78, -1, 1);
-            c.crashAge = 0;
-            c.crashSpeed = 3.6 * incoming;
-            c.crashDrag = 20;
-            c.u *= 0.1;
-            c.v *= 0.1;
-            c.yawRate *= 0.35;
-            c.contactLoad *= 0.2;
-            c.pitchRate -= 0.44;
-          }
+          hit = solidContact(c, hit, "tree", cb, sb, x, bx, bz, nx, nz, depth);
         }
       }
       return hit;
@@ -50984,7 +50962,8 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
         t: c.t,
         bestAngle: c.bestAngle,
         maxSlide: c.maxSlide,
-        recoveryUnlocked: true,
+        // Returning from the terrain boundary must not grant early protection.
+        recoveryUnlocked: c.recoveryUnlocked || rallyProtection(c.impactDistance),
         wakeAge: 0,
         speed: rolling,
         u: rolling,
@@ -51303,8 +51282,8 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
         const brake = exp(-h2 * c.crashDrag);
         c.u *= brake;
         c.v *= brake;
-        c.yawRate *= exp(-h2 * (customTrack?4:12));
-        if (c.crashAge >= (customTrack?.57:.208)) {
+        c.yawRate *= exp(-h2 * 12);
+        if (c.crashAge >= 0.208) {
           c.u = 0;
           c.v = 0;
           c.yawRate = 0;
@@ -51318,7 +51297,7 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
         if (c.crashing || c.t - (c.lastTreeTouch ?? -1) > 0.22){
           registerImpact(c, contact.kind||"tree", c.crashing ? c.crashSide : contact.side, contact.closing, c.crashing);
           c.lastTreeTouch=c.t;
-        }else if(!customTrack)c.lastTreeTouch=c.t;
+        } else c.lastTreeTouch = c.t;
       }
       if (typeof poleImpacts !== "undefined") poleImpacts.step(c, h2, oldX, oldS, oldBody, oldU, oldV);
       if (contact && contact.strength > impulse) {
@@ -56401,7 +56380,6 @@ vec2 readUV(vec2 p){return vec2(p.x,p.y*readRows.x+readRows.y);}
 vec4 sceneRead(sampler2D t,vec2 p){return texture2D(t,readUV(p));}
 
 uniform float tick,view,peek,actionLens,directFinish,rallyFlash,eyelids;
-${customTrack?"uniform sampler2D fractures; uniform vec2 strike;":""}
 uniform vec2 spray,sideWet;
 uniform sampler2D slushMap;
 uniform vec3 slushTint;
@@ -56666,13 +56644,6 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.68,str
    }
    if(windshield&&peek<.5){
      ${interlayer}
-     ${customTrack?`
-     if(strike.y>0.){
-       vec2 mark=(glass-vec2(.025+strike.x*.214,.269))/.74;
-       float span=length(mark);
-       float f=texture2D(fractures,mark+.5).a*(1.-smoothstep(.4,.49,span))*(1.-smoothstep(strike.y*.57-.06,strike.y*.57,span));
-       outside=outside*(1.-.75*f)+vec3(.24,.29,.35)*f;
-     }`:""}
    }
 
  }
@@ -57779,33 +57750,6 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.68,str
     const lensDefaults = lensInputs.map((input) => Number(input.defaultValue));
     const u = { readRows: { value: new T.Vector4(1, 0, 0, h) }, noiseOrigin: { value: 0 }, actionLens: { value: 0 }, fringe: { value: 0 }, softEdge: { value: 0 }, roadShutter: { value: 0 }, rainLook: { value: trackRainLook }, speedKmh: { value: 0 }, accelG: { value: 0 }, rainPhase: { value: 0 }, previous: { value: new T.Matrix4() }, localBeam: { value: new T.Matrix4() }, eyePos: { value: cam.position }, tex: { value: landscape.texture }, inside: { value: cockpit.texture }, depth: { value: landscape.depthTexture }, tick: { value: 0 }, view: { value: 0 }, peek: { value: 0 }, spray: { value: new T.Vector2() }, glows: { value: Array.from({ length: 6 }, () => new T.Vector4()) } };
     u.sensorCrop = { value: new T.Vector2(1, 1) };
-    if(customTrack){
-      const pane=document.createElement("canvas");
-      pane.width=pane.height=768;
-      const ctx=pane.getContext("2d");
-      ctx.translate(384,384);
-      let seed=139;
-      const random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
-      function line(x,y,angle,length,width,branch){
-        for(let d=0;d<length;){
-          const step=3+random()*14,dir=angle+(random()-.5)*.45;
-          const px=x+step*Math.cos(dir),py=y+step*Math.sin(dir);
-          ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(px,py);
-          ctx.strokeStyle="rgba(255,255,255,"+(.42+.54*random())+")";
-          ctx.lineWidth=width*(1-.66*d/length);ctx.stroke();
-          if(branch&&random()<.17)line(px,py,dir+(random()<.5?-1:1)*(.42+random()),10+random()*57,width*.65,false);
-          d+=step;x=px;y=py;angle+=(random()-.5)*.24;
-        }
-      }
-      for(let i=0;i<21;i++)line(0,0,(i+random()*.65)*Math.PI*2/21,45+random()**2*340,1.1+random()*1.7,true);
-      for(let i=0;i<54;i++){
-        const a=random()*6.28,r=3+random()**2*67;
-        line(Math.cos(a)*r,Math.sin(a)*r,a+1.68,3+random()*r*.57,.78+random(),false);
-      }
-      u.fractures={value:new T.CanvasTexture(pane)};
-      u.strike={value:new T.Vector2()};
-    }
-
     u.rallyFlash = { value: 0 };
     u.eyelids = { value: 0 };
     let outputRect = null;
@@ -57900,14 +57844,13 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
       const severity = smoothEdge(70, 115, st.crashSpeed);
       const side = st.crashSide;
       const amount = min(1, driverCamera.shake) * (reducedMotion.matches ? 0.13 : 1);
-      const contact = (customTrack?.168:.248) - 0.055 * severity;
+      const contact = 0.248 - 0.055 * severity;
       const forward = smoothEdge(0, contact, age);
       const dip = smoothEdge(0.032, contact + 0.045, age);
       const hit = max(0, age - contact), rest = smoothEdge(0.24, 1.22, hit);
-      const recoil = !customTrack&&st.recoverableHit ? 0 : (1 - exp(-hit * 18)) * exp(-hit * 3.1) * (1 + 0.25 * sin(20 * hit));
-      const wobble = !customTrack&&st.recoverableHit ? 0 : sin(hit * 27) * exp(-9 * hit);
-      const settle=customTrack?smoothEdge(.16,.76,age):0;
-      const reach=amount*forward*(1-.74*settle),down=amount*dip*(customTrack?.55-.42*settle:1);
+      const recoil = st.recoverableHit ? 0 : (1 - exp(-hit * 18)) * exp(-hit * 3.1) * (1 + 0.25 * sin(20 * hit));
+      const wobble = st.recoverableHit ? 0 : sin(hit * 27) * exp(-9 * hit);
+      const reach = amount * forward, down = amount * dip;
       const offset = 0.021 * side + 9e-3 * sin(2.2 * side + 0.7);
       cam.position.x = mix(cam.position.x, driverAxisX + offset + 0.015 * side * rest, reach);
       cam.position.y = mix(cam.position.y, 1.003 - 0.025 * severity - 0.027 * rest + 0.03 * recoil - 8e-3 * wobble, down);
@@ -58108,8 +58051,7 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
       u.tick.value = t;
       u.view.value = st.look + userYaw;
       u.peek.value = +peek;
-      if(customTrack)u.strike.value.set(st.crashSide,st.recoverableHit?smoothEdge(.025,.124,st.crashAge):0);
-      u.rallyFlash.value = st.recoverableHit ? (customTrack?.52:1)*smoothEdge(0, 0.15, st.crashAge) * (1 - smoothEdge(0.23, 0.94, st.crashAge)) * (reducedMotion.matches ? 0.4 : 1) : 0;
+      u.rallyFlash.value = st.recoverableHit ? smoothEdge(0, 0.15, st.crashAge) * (1 - smoothEdge(0.23, 0.94, st.crashAge)) * (reducedMotion.matches ? 0.4 : 1) : 0;
       u.eyelids.value = st.recoverableHit ? smoothEdge(2, 3.9, st.crashAge) : st.wakeAge < 1.32 ? 1 - smoothEdge(0.14, 1.32, st.wakeAge) : 0;
       u.spray.value.set(st.sprayL, st.sprayR);
       belowDash.quaternion.copy(wc.quaternion).multiply(rotationInv.copy(cam.quaternion).invert());
@@ -60292,8 +60234,13 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
         }
         returnMode = mode;
         setMode("pause");
+      }, impactLabel = function() {
+        return car.impactKind === "tree" ? "Удар в дерево" : "Столкновение";
       }, paintCrash = function() {
-        if (endless) {
+        get("crashTitle").textContent = tr(impactLabel());
+        if (isCustomLoop) {
+          get("crashDistance").textContent = "L" + loopLap + " · " + formatDistance(car.distance) + "  /  " + display(car.t);
+        } else if (endless) {
           saveDistance(true);
           get("crashDistance").textContent = (Math.floor(highWater) > previousBest ? tr("\u041D\u043E\u0432\u044B\u0439 \u0440\u0435\u043A\u043E\u0440\u0434") + " \xB7 " + formatDistance(highWater) : tr("\u041F\u0440\u043E\u0439\u0434\u0435\u043D\u043E {0}", formatDistance(highWater))) + "  /  " + display(car.t);
         } else get("crashDistance").textContent = tr("\u041F\u0440\u043E\u0439\u0434\u0435\u043D\u043E {0} \u0438\u0437 {1}", Math.floor(driveClamp(car.distance, 0, routeLength)), unitText(routeLength, "\u043C"));
@@ -61271,7 +61218,7 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
           label = "\u0417\u0430\u0434\u043D\u0438\u0439 \u0445\u043E\u0434";
           text = handheld ? "\u0413\u0430\u0437 \xB7 \u0432\u043F\u0435\u0440\u0451\u0434" : "W \xB7 \u0432\u043F\u0435\u0440\u0451\u0434";
         } else if (car.treeNote > 0) {
-          label = "\u0423\u0434\u0430\u0440 \u0432 \u0434\u0435\u0440\u0435\u0432\u043E";
+          label = impactLabel();
           text = handheld ? "\u0422\u043E\u0440\u043C\u043E\u0437 \xB7 \u0437\u0430\u0434\u043D\u0438\u0439 \u0445\u043E\u0434" : "S \xB7 \u0437\u0430\u0434\u043D\u0438\u0439 \u0445\u043E\u0434";
         } else if (car.slide > 0.19) {
           label = "\u0417\u0430\u043D\u043E\u0441";
