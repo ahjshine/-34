@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru"><head>
 <meta charset="utf-8">
-<link rel="preload" as="script" href="index-c88305f339.js"><link rel="icon" type="image/png" sizes="32x32" href="icon32.png">
+<link rel="preload" as="script" href="index-d9257a7a6b.js"><link rel="icon" type="image/png" sizes="32x32" href="icon32.png">
 <link rel="icon" type="image/png" sizes="64x64" href="icon64.png">
 <link rel="apple-touch-icon" type="image/png" sizes="180x180" href="icon180.png">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -39,7 +39,6 @@ body{display:grid;place-items:center}
 [hidden]{display:none!important}
 #stage{width:min(100vw,177.7777778vh);height:min(56.25vw,100vh);position:relative;touch-action:none}
 canvas{display:block;width:100%;height:100%;cursor:grab}canvas:active{cursor:grabbing}
-#load{inset:0;position:fixed;display:grid;place-items:center;background:#050609;color:#c5c6c7;z-index:9;letter-spacing:.03em}
 button{color:inherit;font:inherit;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;background:#ffffff0b;border:1px solid #fff2;border-radius:9px;padding:10px 14px;touch-action:none;transition:background .16s}
 button:hover,button:focus-visible{background:#ffffff24}button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 svg{display:block;width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
@@ -2107,8 +2106,6 @@ body.winterGame :is(#finish,#crash) .tag{font-size:var(--text-ui);letter-spacing
 body.winterGame :is(#finish,#crash) .tag:before{display:none}
 body.winterGame :is(#finish,#crash) :is(p,button){font-size:var(--text-ui)}
 body.winterGame :is(#finish,#crash) :is(h2#total,h2#crashTitle){font-size:calc(2.6 * var(--text-ui))!important}
-body.winterGame #load{background:#080f0c;font:600 26px/1.2 var(--cond);text-transform:uppercase;letter-spacing:.08em}
-body.winterGame #load:before{content:"";display:block;width:min(320px,60vw);height:5px;background:var(--accent);position:fixed;top:56vh;left:50%;transform:translateX(-50%)}
 @media(pointer:coarse),(max-width:860px){
  body.winterGame.drive #hud #speedo,body.winterGame.drive #hud #status{bottom:calc(var(--edgeB,10px) + clamp(64px,18dvh,114px) + 10px)}
  body.winterGame #hud :is(#distance,#note,#speedo,#status){padding:5px 8px}
@@ -2313,21 +2310,21 @@ body.winterGame #intro #driverLayer #driverWelcome .driverLinks button{min-heigh
   }
 }
 
-#stageLoad{position:fixed;inset:0;z-index:2147483647;background:#080f0c;color:#f2f4f1;display:grid;place-items:center;font:600 clamp(13px,1.25vw,19px)/1.2 var(--sans);text-transform:uppercase;touch-action:none;transition:opacity .16s}
-#stageLoad.loaded{opacity:0;pointer-events:none}
-#stageLoad .loadInner{width:min(82vw,560px)}
-#stageLoad :is(.loadHead,.loadFoot){display:flex;align-items:center;justify-content:space-between}
-#stageLoad .loadHead{border-top:4px solid #adeaa5;padding-top:12px;color:#b9c0b4}
-#stageLoad .loadHead b{font:700 28px/1 var(--cond);color:#adeaa5}
-#stageLoad h1{font:700 clamp(28px,min(10vw,9dvh),66px)/1 var(--cond);margin:clamp(12px,4dvh,38px) 0;letter-spacing:-.02em}
-#stageLoad svg{display:block;width:100%;height:min(25dvh,180px);margin-bottom:clamp(12px,5dvh,42px)}
-#stageLoad .loadFoot b{font-variant-numeric:tabular-nums;color:#adeaa5}
-#stageLoad progress{display:block;appearance:none;border:none;border-radius:0;width:100%;height:6px;margin-top:10px;background:#666a63;accent-color:#adeaa5}
-#stageLoad progress::-webkit-progress-bar{background:#666a63}
-#stageLoad progress::-webkit-progress-value{background:#adeaa5}
-#stageLoad progress::-moz-progress-bar{background:#adeaa5}
-@media(prefers-reduced-motion:reduce){#stageLoad{transition:none}}
-@media(max-height:390px){#stageLoad svg{height:19dvh}#stageLoad h1{margin:10px 0}}
+:is(#stageLoad,#bootLoad){position:fixed;inset:0;z-index:2147483647;background:#080f0c;color:#f2f4f1;display:grid;place-items:center;font:600 clamp(13px,1.25vw,19px)/1.2 var(--sans);text-transform:uppercase;touch-action:none;transition:opacity .16s}
+:is(#stageLoad,#bootLoad).loaded{opacity:0;pointer-events:none}
+:is(#stageLoad,#bootLoad) .loadInner{width:min(82vw,560px)}
+:is(#stageLoad,#bootLoad) :is(.loadHead,.loadFoot){display:flex;align-items:center;justify-content:space-between}
+:is(#stageLoad,#bootLoad) .loadHead{border-top:4px solid #adeaa5;padding-top:12px;color:#b9c0b4}
+:is(#stageLoad,#bootLoad) .loadHead b{font:700 28px/1 var(--cond);color:#adeaa5}
+:is(#stageLoad,#bootLoad) h1{font:700 clamp(28px,min(10vw,9dvh),66px)/1 var(--cond);margin:clamp(12px,4dvh,38px) 0;letter-spacing:-.02em}
+:is(#stageLoad,#bootLoad) svg{display:block;width:100%;height:min(25dvh,180px);margin-bottom:clamp(12px,5dvh,42px)}
+:is(#stageLoad,#bootLoad) .loadFoot b{font-variant-numeric:tabular-nums;color:#adeaa5}
+:is(#stageLoad,#bootLoad) progress{display:block;appearance:none;border:none;border-radius:0;width:100%;height:6px;margin-top:10px;background:#666a63;accent-color:#adeaa5}
+:is(#stageLoad,#bootLoad) progress::-webkit-progress-bar{background:#666a63}
+:is(#stageLoad,#bootLoad) progress::-webkit-progress-value{background:#adeaa5}
+:is(#stageLoad,#bootLoad) progress::-moz-progress-bar{background:#adeaa5}
+@media(prefers-reduced-motion:reduce){:is(#stageLoad,#bootLoad){transition:none}}
+@media(max-height:390px){:is(#stageLoad,#bootLoad) svg{height:19dvh}:is(#stageLoad,#bootLoad) h1{margin:10px 0}}
 </style></head>
 <body>
 <dialog class="menu" id="screenHelp" aria-labelledby="screenHeading">
@@ -2338,7 +2335,7 @@ body.winterGame #intro #driverLayer #driverWelcome .driverLinks button{min-heigh
  <form method="dialog"><button class="primary">Понятно</button></form>
 </dialog>
 <main id="stage" aria-label="Зимняя трасса, вид из салона BMW"></main>
-<div id="load">Подготовка трассы…</div>
+<div id="bootLoad" role="status"><div class="loadInner"><div class="loadHead"><b>−34°</b><span>Endless  ·  ∞</span></div><h1>Severny Les</h1><svg viewBox="0 0 320 106" aria-hidden="true"><path d="M18 82 C70 82, 82 28, 134 32 C180 36, 186 76, 232 68 C268 62, 278 34, 302 28" fill="none" stroke="#adeaa5" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="6 8" opacity=".45"/></svg><div class="loadFoot"><span>Preparing route</span><b>01 / 05</b></div><progress max="5" value="1" aria-label="Loading"></progress></div></div>
 <script>// Runs before the 3D bundle, including for the loading and error messages.
 // Only a manual override is persisted. "Auto" is evaluated on every load.
 const northLocale=(()=>{
@@ -2407,6 +2404,8 @@ const menuText={
   "На скорости": ["At speed","Während der Fahrt","À grande vitesse","En marcha","Em movimento","عند السرعة العالية","高速走行時","高速行驶"],
   "Обзор в портретном режиме": ["Portrait FOV","Sichtfeld im Hochformat","Champ de vision en portrait","Campo visual vertical","Campo de visão em retrato","مجال الرؤية في الوضع الرأسي","縦画面の視野角","竖屏视野"],
   "Чем выше значение, тем шире обзор в портретном режиме.": ["Higher values show more of the road in portrait only.","Höhere Werte zeigen im Hochformat mehr von der Straße.","Une valeur plus élevée élargit la vue en mode portrait uniquement.","Un valor mayor amplía la vista solo en modo vertical.","Valores maiores ampliam a visão apenas no modo retrato.","القيم الأعلى توسع الرؤية في الوضع الرأسي فقط.","値を上げると縦画面のときだけ視野が広がります。","数值越高，竖屏时的视野越宽。"],
+  "Обзор в альбомном режиме": ["Landscape FOV","Sichtfeld im Querformat","Champ de vision en paysage","Campo visual horizontal","Campo de visão em paisagem","مجال الرؤية في الوضع الأفقي","横画面の視野角","横屏视野"],
+  "Чем выше значение, тем шире обзор в альбомном режиме.": ["Higher values show more of the road in landscape only.","Höhere Werte zeigen im Querformat mehr von der Straße.","Une valeur plus élevée élargit la vue en mode paysage uniquement.","Un valor mayor amplía la vista solo en modo horizontal.","Valores maiores ampliam a visão apenas no modo paisagem.","القيم الأعلى توسع الرؤية في الوضع الأفقي فقط.","値を上げると横画面のときだけ視野が広がります。","数值越高，横屏时的视野越宽。"],
   "Фокусное расстояние": ["Focal length","Brennweite","Focale","Distancia focal","Distância focal","البعد البؤري","焦点距離","焦距"],
   "Эквивалент для кадра шириной 36 мм": ["Equivalent for a 36 mm wide frame","Umgerechnet auf 36 mm Bildbreite","Équivalent pour une image de 36 mm de large","Equivalente para un fotograma de 36 mm de ancho","Equivalente para um quadro de 36 mm de largura","ما يعادله في إطار بعرض 36 مم","画面幅36 mm換算","按 36 毫米画幅宽度换算"],
   "Влево / вправо": ["Left / right","Links / rechts","Gauche / droite","Izquierda / derecha","Esquerda / direita","يسار / يمين","左 / 右","左 / 右"],
@@ -2729,7 +2728,8 @@ const phoneText={
    root.lang=languages[active][2];
    decimal=new Intl.NumberFormat(root.lang,{numberingSystem:'latn'}).formatToParts(1.1).find(x=>x.type==='decimal')?.value||'.';
    document.title='−34°';
-   document.getElementById('load').textContent=tr('Подготовка трассы…');
+   const bootLabel=document.querySelector('#bootLoad .loadFoot span');
+   if(bootLabel)bootLabel.textContent=tr('Подготовка трассы…');
  }
  function select(code){
    manual=order.includes(code)?code:'';
@@ -2739,6 +2739,13 @@ const phoneText={
  apply();
  return {tr,localNumber,unitText,langCode:()=>active,has:k=>Object.hasOwn(dictionary,k),languages,
          selection:()=>manual,select,detect};
+})();
+(()=>{
+  const el=document.getElementById("bootLoad");if(!el)return;
+  const h=location.hash,m=/^#track=([a-z0-9]+)&mode=(loop|endless)/i.exec(h);
+  const info={acropolis:["Acropolis / Argolis",4.73],turini:["Col de Turini",11.12],ouninpohja:["Ouninpohja",12.08],fafe:["Fafe",4.70],sweetlamb:["Sweet Lamb",10.01],mikawa:["Mikawa",8.76],pikespeak:["Pikes Peak Hill Climb",15.80]};
+  if(m&&info[m[1].toLowerCase()]){const [name,km]=info[m[1].toLowerCase()];el.querySelector("h1").textContent=name;el.querySelector(".loadHead span").textContent=(m[2].toLowerCase()==="loop"?"Loop":"Endless")+"  ·  "+km.toFixed(2)+" km";}
+  else if(h==="#sprint"){el.querySelector(".loadHead span").textContent="Sprint  ·  2.50 km";}
 })();
 </script>
 
@@ -2874,6 +2881,9 @@ const phoneText={
   <div class="cameraScale"><label for="portraitFov">Обзор в портретном режиме</label><output id="portraitFovValue" for="portraitFov">100%</output></div>
   <small id="portraitFovHint">Чем выше значение, тем шире обзор в портретном режиме.</small>
   <input id="portraitFov" type="range" min="70" max="155" step="5" value="100" aria-describedby="portraitFovHint">
+  <div class="cameraScale"><label for="landscapeFov">Обзор в альбомном режиме</label><output id="landscapeFovValue" for="landscapeFov">100%</output></div>
+  <small id="landscapeFovHint">Чем выше значение, тем шире обзор в альбомном режиме.</small>
+  <input id="landscapeFov" type="range" min="70" max="155" step="5" value="100" aria-describedby="landscapeFovHint">
   <div class="cameraScale"><label for="seatX">Влево / вправо</label><output id="seatXValue" for="seatX">0 см</output></div>
   <input id="seatX" type="range" min="-10" max="10" step="1" value="0">
   <div class="cameraScale"><label for="seatY">Ниже / выше</label><output id="seatYValue" for="seatY">0 см</output></div>
@@ -2919,7 +2929,7 @@ const phoneText={
  <div role="status" aria-atomic="true"><div class="tag" id="crashDistance"></div><h2 id="crashTitle">Удар в дерево</h2></div>
  <div class="row"><button id="crashStart" class="primary" aria-keyshortcuts="Enter"><kbd>Enter</kbd> На старт</button><button id="crashMenu">Меню</button></div>
 </section>
-<script>window.addEventListener("error",function(){let a=document.getElementById('load');if(a&&!a.hidden)a.textContent=northLocale.tr("Не удалось запустить 3D. Открой файл в Chrome с аппаратным ускорением WebGL 2.")})</script>
+<script>window.addEventListener("error",function(){let a=document.getElementById('bootLoad');if(a&&!a.classList.contains('loaded')){let s=a.querySelector('.loadFoot span');if(s)s.textContent=northLocale.tr("Не удалось запустить 3D. Открой файл в Chrome с аппаратным ускорением WebGL 2.")}})</script>
 
 <!-- flag-icons 7.9.0 • https://github.com/lipis/flag-icons/tree/v7.9.0
 4:3 flags, packaged as 96 × 72 lossless WebP.
@@ -2969,4 +2979,4 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
  -->
-<script src="index-c88305f339.js" defer></script></body></html>
+<script src="index-d9257a7a6b.js" defer></script></body></html>
