@@ -45171,7 +45171,8 @@ function mobileVisibility(scene, groups, casters) {
   };
 }
 
-  function setupWorldShadows(THREE, renderer2, world2, lightUniforms2) {
+  let worldOriginS = 0;
+    function setupWorldShadows(THREE, renderer2, world2, lightUniforms2) {
       const T2 = THREE, U = lightUniforms2, N = 640, W = N * 4, H = N * 2;
       const depth = new T2.DepthTexture(W, H, T2.UnsignedIntType);
       depth.minFilter = depth.magFilter = T2.LinearFilter;
@@ -46549,6 +46550,7 @@ function mobileVisibility(scene, groups, casters) {
         const { group: group2, meshes, trees } = slot;
         group2.name = "Woodland " + s0;
         group2.userData.forestStart = s0;
+        if (streaming) group2.position.z = worldOriginS - s0;
         const instances = streaming ? null : variants.map(() => []);
         const story = streaming && lastLantern && trackDistance(s0 + blockLength) > 20300 && trackDistance(s0) < 62e3;
         let treeIndex = 0, brushIndex = 0;
@@ -46634,7 +46636,7 @@ function mobileVisibility(scene, groups, casters) {
           const worldX = roadX2(s) + off;
           const mat = (streaming ? tempMatrix : new THREE.Matrix4()).makeRotationY(angle);
           mat.scale(tempScale.set(r, h2, r));
-          if (streaming) mat.setPosition(Math.fround(worldX), root, Math.fround(-s));
+          if (streaming) mat.setPosition(Math.fround(worldX), root, Math.fround(-(s - s0)));
           else mat.setPosition(worldX, root, -s);
           if (kind !== 9) {
             const profile = treeProfiles[kind], level2 = 0.55 / h2;
@@ -46793,12 +46795,13 @@ function mobileVisibility(scene, groups, casters) {
         const silhouettes = [0, 2, 3, 0, 2, 1, 1, 1, 1];
         const kindByGeometry = new Map(variants.map((parts, k) => [parts[0][0], k]));
         const blocks = chunks.map((group2) => ({ group: group2, sources: group2.children.map((mesh) => [mesh, kindByGeometry.get(mesh.geometry)]).filter((p) => p[1] !== void 0) }));
-        let lastX = Infinity, lastZ = Infinity;
-        function put(out, kind, mat, b, tint, tag) {
+        let lastX = Infinity, lastZ = Infinity, lastOrigin = Infinity;
+        function put(out, kind, mat, b, tint, tag, zOff = 0) {
           const target = dest[out][0], at = target.count++, a = target.instanceMatrix.array, c = target.instanceColor.array;
           if (at >= a.length / 16) throw Error("Tree instance buffer limit");
           const addr = 16 * at;
           for (let k = 0; k < 16; k++) a[addr + k] = mat[b + k];
+          a[addr + 14] += zOff;
           if (kind < 9 && out >= 10) a[addr + 5] *= treeProfiles[kind].height / 16;
           c[at * 3] = tint;
           c[at * 3 + 1] = tag;
@@ -46807,29 +46810,31 @@ function mobileVisibility(scene, groups, casters) {
         function build(camera) {
           const px2 = camera.position.x, pz2 = camera.position.z;
           const x = Math.round(px2 / 2) * 2, z = Math.round(pz2 / 2) * 2;
-          if (x === lastX && z === lastZ) return;
+          if (x === lastX && z === lastZ && worldOriginS === lastOrigin) return;
           lastX = x;
           lastZ = z;
+          lastOrigin = worldOriginS;
           for (const parts of dest) parts[0].count = 0;
           const maxRange = 115;
           for (const { group: group2, sources } of blocks) {
-            const dz = group2.userData.forestStart + z + 18;
+            const zOff = worldOriginS - group2.userData.forestStart;
+            const dz = group2.userData.forestStart - worldOriginS + z + 18;
             if (Math.abs(dz) > maxRange + 19) continue;
             for (const [mesh, kind] of sources) {
               const mat = mesh.instanceMatrix.array, tint = mesh.instanceColor.array;
               for (let j = 0, b = 0; j < mesh.count; j++, b += 16) {
-                const wx = mat[b + 12], wz = mat[b + 14], rx = wx - x, rz = wz - z, d2 = rx * rx + rz * rz;
+                const wx = mat[b + 12], wz = mat[b + 14] + zOff, rx = wx - x, rz = wz - z, d2 = rx * rx + rz * rz;
                 if (d2 > maxRange * maxRange) continue;
                 if (kind < 9) {
                   const nearRoad = Math.abs(wx - roadX2(-wz)) < 12.5;
                   const radius = nearRoad ? 22 : 13;
                   const pad = (nearRoad ? 6 : 4) + 1.6;
                   const hasDetail = d2 < (radius + pad) ** 2, hasCard = d2 > (radius - pad) ** 2;
-                  if (hasDetail) put(kind, kind, mat, b, tint[j * 3], hasCard ? radius : 0);
-                  if (hasCard) put(10 + silhouettes[kind], kind, mat, b, tint[j * 3], hasDetail ? -radius : 0);
+                  if (hasDetail) put(kind, kind, mat, b, tint[j * 3], hasCard ? radius : 0, zOff);
+                  if (hasCard) put(10 + silhouettes[kind], kind, mat, b, tint[j * 3], hasDetail ? -radius : 0, zOff);
                 } else if (kind === 9) {
-                  if (d2 < 31.6 ** 2) put(kind, kind, mat, b, tint[j * 3], d2 > 16.4 ** 2 ? 24 : 0);
-                } else put(kind, kind, mat, b, tint[j * 3], 0);
+                  if (d2 < 31.6 ** 2) put(kind, kind, mat, b, tint[j * 3], d2 > 16.4 ** 2 ? 24 : 0, zOff);
+                } else put(kind, kind, mat, b, tint[j * 3], 0, zOff);
               }
             }
           }
@@ -46867,6 +46872,7 @@ function mobileVisibility(scene, groups, casters) {
           }
         };
       }
+      update.syncOrigin = () => { for (const g of chunks) if (g.userData.forestStart != null) g.position.z = worldOriginS - g.userData.forestStart; };
       update.renderFront = (renderer2, camera) => {
         if (!grove) grove = makeGrove();
         return grove(renderer2, camera);
@@ -46876,7 +46882,7 @@ function mobileVisibility(scene, groups, casters) {
         try {
           for (const { group: group2, entries } of rearBlocks) {
             if (!group2.visible) continue;
-            const mid = Math.abs(group2.userData.forestStart + blockLength / 2 + camera.position.z);
+            const mid = Math.abs(group2.userData.forestStart - worldOriginS + blockLength / 2 + camera.position.z);
             const distant = compact || mid > 33;
             for (const entry of entries) {
               const { mesh, model } = entry;
@@ -47245,7 +47251,7 @@ function mobileVisibility(scene, groups, casters) {
         camera.updateMatrixWorld(true);
         let lo = Infinity, hi = -Infinity;
         for (let i = 0; i < 8; i++) {
-          const z = -clipPoint.set(i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1).unproject(camera).z;
+          const z = -clipPoint.set(i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1).unproject(camera).z + worldOriginS;
           lo = Math.min(lo, z);
           hi = Math.max(hi, z);
         }
@@ -47318,7 +47324,7 @@ function mobileVisibility(scene, groups, casters) {
         const first = Math.floor(a / jump), last = Math.ceil(b / jump);
         geometry.setDrawRange(((length === span ? span : tailBase) + first) * stride, (last - first) * stride);
       }
-      function writeRow(j, s, xyz2, relief2, profile2) {
+      function writeRow(j, s, xyz2, relief2, profile2, baseS = 0) {
         const x0 = roadX2(s), h0 = (0.011 * noise(s * 0.52, 6) + 0.012 * noise(s * 0.18, 12)) * (trackDef ? (0.35 + 0.65 * trackRoughScale) : 1.0);
         const level = roadElevation(s), tilt2 = roadTilt(s);
         const a = 0.21 * Math.sin(0.126 * s + 0.7) + 0.34 * noise(s * 0.042, 13) + 0.061 * noise(s * 0.17, 55);
@@ -47376,7 +47382,7 @@ function mobileVisibility(scene, groups, casters) {
             relief2[id]=y;
             xyz2[id*3]=clamped?side*cap:wx;
             xyz2[id*3+1]=level+tilt2*(clamped?bankReach(side*cap):reach[i])+y;
-            xyz2[id * 3 + 2] = -s;
+            xyz2[id * 3 + 2] = -(s - baseS);
           }
         }
         return x0;
@@ -47421,7 +47427,7 @@ function mobileVisibility(scene, groups, casters) {
     uniform bool rearWindOff;
     uniform highp sampler2D roadProfile;
     void main() {
-      vec4 p=vec4(position,1.);
+      vec4 p=modelMatrix*vec4(position,1.);
       vSnowNormal=normal;
       int row=${streaming ? "gl_VertexID/" + cols + "+1" : "int((-p.z+" + (-start).toFixed(1) + ")*" + steps.toFixed(1) + "+.5)"};
 #ifdef WAVE_HORIZON
@@ -47757,12 +47763,14 @@ function mobileVisibility(scene, groups, casters) {
             t.id = id;
             t.row = 0;
             t.surface.visible = false;
+            t.surface.position.z = worldOriginS - id * metres;
+            if (t.rim) t.rim.position.z = t.surface.position.z;
           }
           if (t.row === lines) return;
           const stop = Math.min(lines, t.row + budget);
           for (; t.row < stop; t.row++) {
             const j = t.row, key = id * span + j - 1;
-            t.axis[j] = writeRow(j, key / steps, t.xyz, t.relief, t.profile);
+            t.axis[j] = writeRow(j, key / steps, t.xyz, t.relief, t.profile, id * metres);
             if (j >= 2) normals(t, j - 1);
           }
           if (t.row !== lines) return;
@@ -47816,6 +47824,7 @@ function mobileVisibility(scene, groups, casters) {
             scene.add(rim2);
           }
           const rim = slot2.rim;
+          rim.position.z = slot2.surface.position.z;
           rim.visible = true;
           const first = detail.road ? Math.floor(a / jump) : a, last = detail.road ? Math.ceil(b / jump) : b;
           rim.geometry.setDrawRange(((detail.road ? span : 0) + first) * rimStride, (last - first) * rimStride);
@@ -47866,6 +47875,7 @@ function mobileVisibility(scene, groups, casters) {
           return sample(0, f - key, x, probe.xyz, probe.relief, probe.profile);
         };
         update.ensure = ensure;
+        update.syncOrigin = () => { for (const t of slots) if (t.id !== null) { t.surface.position.z = worldOriginS - t.id * metres; if (t.rim) t.rim.position.z = t.surface.position.z; } };
         update.wind = wind.update;
         ensure(0);
         update(0, 0);
@@ -51848,7 +51858,7 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
       f.s = s;
       f.height = height;
       f.active = active;
-      f.root.position.set(x, y, -s);
+      f.root.position.set(x, y, worldOriginS - s);
       f.root.quaternion.identity();
       f.root.visible = active;
       if (f.value) {
@@ -55568,8 +55578,8 @@ vec4 wipeMarks(vec2 p){
           back.position.copy(mirrorArm).applyQuaternion(shellQ);
           back.position.x += x;
           back.position.y += cockpitMassCentre.y + 0.217 + state.ht + state.roadY;
-          back.position.z -= s;
-          if(customTrack)back.position.y=max(back.position.y,terrainContact(s,back.position.x,-back.position.z-s).worldHeight+.68);
+          back.position.z -= s - worldOriginS;
+          if(customTrack)back.position.y=max(back.position.y,terrainContact(s,back.position.x,-back.position.z-(s-worldOriginS)).worldHeight+.68);
           const fog = lightUniforms.fogLimit.value, samples = lightUniforms.fogSamples.value;
           const compact = rear !== "full" && detail.mirror;
           const far = compact ? 46 : 75;
@@ -56765,8 +56775,9 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.68,str
             const across = st.v + forward * st.yawRate + side * (1.8 + 4.3 * y + 1.35 * amount);
             const along = st.u - offset * st.yawRate + 2.7 + 6.6 * x;
             births[a] = st.x + c * offset + s * forward;
-            births[a + 2] = -st.s + s * offset - c * forward;
-            births[a + 1] = roadAt(-births[a + 2], births[a]) + 0.16 + 0.22 * z;
+            const snowWorldZ = -st.s + s * offset - c * forward;
+            births[a + 2] = snowWorldZ + worldOriginS;
+            births[a + 1] = roadAt(-snowWorldZ, births[a]) + 0.16 + 0.22 * z;
             births[a + 3] = st.t;
             launches[a] = c * across + s * along;
             launches[a + 2] = s * across - c * along;
@@ -56817,6 +56828,10 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.68,str
         };
       };
       update.step = step;
+      update.shiftOrigin = (delta) => {
+        for (let i = 0; i < slots; i++) if (launches[i * 4 + 3] > 0) births[i * 4 + 2] += delta;
+        pendingSpray = slots; dirty = true;
+      };
       update.reset = () => {
         carry[0] = carry[1] = cursor = 0;
         launches.fill(0); pendingSpray = slots;
@@ -57772,10 +57787,10 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
       } else impactPose(st);
       bodyOrientation.setFromEuler(seatAxes.set(st.roadPitch + st.bodyPitch, -st.body, st.roadRoll + st.bodyRoll, "YXZ"));
       wc.quaternion.multiplyQuaternions(bodyOrientation, cam.quaternion);
-      headOrigin.set(st.x, cockpitMassCentre.y + 0.217 + st.ht + st.roadY, -st.s);
+      headOrigin.set(st.x, cockpitMassCentre.y + 0.217 + st.ht + st.roadY, -(st.s - worldOriginS));
       wc.position.copy(cam.position).sub(cockpitMassCentre).applyQuaternion(bodyOrientation).add(headOrigin);
       if(customTrack){
-        const ground=terrainContact(st.s,wc.position.x,-wc.position.z-st.s).worldHeight;
+        const ground=terrainContact(st.s,wc.position.x,-wc.position.z-(st.s-worldOriginS)).worldHeight;
         wc.position.y=max(wc.position.y,ground+.84);
       }
       wc.updateMatrixWorld();
@@ -57801,6 +57816,16 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
     const updateLanternWords = createLanternWords(T, world);
     let lastFrameStation = NaN;
     function updateScene(st) {
+      const nextOrigin = endless ? Math.floor(st.s / 256) * 256 : 0;
+      if (nextOrigin !== worldOriginS) {
+        const originDelta = nextOrigin - worldOriginS;
+        worldOriginS = nextOrigin;
+        updRoad.syncOrigin?.();
+        updForest.syncOrigin?.();
+        updSnow.shiftOrigin?.(originDelta);
+        for (const f of poleFixtures) f.root.position.z += originDelta;
+        poleRevision++;
+      }
       if(customTrack){
         const tex=lightUniforms.roadFrames.value;
         if(st.s !== lastFrameStation){
@@ -57808,7 +57833,7 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
           tex.needsUpdate=true;
           lastFrameStation=st.s;
         }
-        lightUniforms.frameOrigin.value=st.s;lightUniforms.bearing.value=rally.angle(st.s)-rally.angle(0);
+        lightUniforms.frameOrigin.value=st.s-worldOriginS;lightUniforms.bearing.value=rally.angle(st.s)-rally.angle(0);
         updateStages(st.s);
       }
       if (lastLantern) {
@@ -57819,7 +57844,7 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
       const { x, s, t, body } = st;
       const aim = lightUniforms.aim.value.set(0, 0, -1).applyQuaternion(bodyOrientation);
       lightUniforms.beamUp.value.set(0, 1, 0).applyQuaternion(bodyOrientation);
-      lightUniforms.car.value.set(x, 0.85 + st.ht + st.roadY, -s).addScaledVector(aim, 0.53);
+      lightUniforms.car.value.set(x, 0.85 + st.ht + st.roadY, -(s - worldOriginS)).addScaledVector(aim, 0.53);
       lightUniforms.airTime.value = t;
       lightUniforms.unshadowedMist.value = detail.mobileDrive;
       lightUniforms.fogSamples.value = detail.fog ? 2 : 6;
@@ -57833,12 +57858,13 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
       while (sortedLights.length < 6) sortedLights.push(darkLampSlots[sortedLights.length]);
       for (let i=0;i<6;i++){
         const l=lightUniforms.lamps.value[i].copy(sortedLights[i]);
-        if(!customTrack||l.w<0)continue;
+        if(!customTrack){if(l.w>=0)l.z+=worldOriginS;continue;}
+        if(l.w<0)continue;
         const a=lightUniforms.roadFrames.value.image.data, q=160-l.z-s;
         if(q<0||q>=320||Math.abs(q-160)>stageVisibility){l.w=-1;continue}
         const j=Math.floor(q),k=j*4,f=q-j;
         const read=b=>a[k+b]+(a[k+b+4]-a[k+b])*f;
-        l.z=-s-read(1)+read(3)*l.x;
+        l.z=-(s-worldOriginS)-read(1)+read(3)*l.x;
         l.x=read(0)+read(2)*l.x;
       }
       st.sorted = customTrack?lightUniforms.lamps.value:sortedLights;
@@ -57888,7 +57914,8 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
       if(customTrack){
         const a=rally.angle(st.s)-rally.angle(prior.s),c=Math.cos(a),sn=Math.sin(a);
         const ds=st.s-prior.s;
-        previousRoadFrame.set(c,0,-sn,sn*(.5*ds-st.s),0,1,0,0,sn,0,c,st.s*(c-1)+ds*(1-c)*.5,0,0,0,1);
+        const sRel=st.s-worldOriginS;
+        previousRoadFrame.set(c,0,-sn,sn*(.5*ds-sRel),0,1,0,0,sn,0,c,sRel*(c-1)+ds*(1-c)*.5,0,0,0,1);
         u.previous.value.multiply(previousRoadFrame);
       }
       u.previous.value.multiply(wc.matrixWorld).multiply(wc.projectionMatrixInverse);
