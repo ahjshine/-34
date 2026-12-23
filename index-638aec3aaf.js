@@ -46049,7 +46049,7 @@ function mobileVisibility(scene, groups, casters) {
           vTreeUv=uv;
           vShade=shade*instanceColor.r;
           gl_Position=projectionMatrix*viewMatrix*p;
-          ${customTrack?"if(treeRange>80.)gl_Position=vec4(2.,2.,2.,1.);":""}
+          ${customTrack?"if(treeRange>109.)gl_Position=vec4(2.,2.,2.,1.);":""}
 #ifdef LANTERN_CURVE
           ${lastLantern ? "if(lanternArc.w>0. && -p.z>lanternArc.x)gl_Position=projectionMatrix*viewMatrix*vec4(lanternProject(p.xyz),p.w);" : ""}
 #endif
@@ -46103,7 +46103,7 @@ function mobileVisibility(scene, groups, casters) {
           }
           n=normalize(n+vec3(0.,max(.0,base.g-.27)*.62,0.));
           `}
-          ${customTrack?"base=mix(vec3(dot(base,vec3(.213,.715,.072))),base,.52);":""}
+          
           vec3 albedo=base*base;
           vec3 col=albedo * vShade * winterLight(vSurface,n);
           // Pass the last rows of treetops into the same mist as the sky.
@@ -47370,10 +47370,7 @@ function mobileVisibility(scene, groups, casters) {
       }
       vec3 vergeCol=mix(bankAlbedo,floorAlbedo,forest)*(1.+.16*crust.b+.18*lumps.b+.09*fine.b);
       vec3 base=mix(surfRoad,vergeCol,bank);
-      ${customTrack?`float stripes=sin(uv.x*8.2+sin(uv.y*.14)*.52);
-      float wear=smoothstep(.25,.65,abs(abs(vRoadData.x-.19*sin(uv.y*.095))-.86));
-      base*=1.+bank*(.32*crust.r+.39*lumps.g+.24*fine.r)+(.04*stripes-.21*(1.-wear))*(1.-bank)*(1.-isTarmac);
-      base*=1.-.26*smoothstep(.36,.84,lumps.r+crust.g*.31+.5)*smoothstep(0.,1.,shoulder);`:""}
+
       float woodsAO=forest*(.22+.23*lumps.b+.075*crust.b);
       float groundAO=foot*(.15+.21*crust.b-.12*scuff.b);
       float slopeAO=1.-.33*clamp(1.-N.y,0.,1.);
@@ -47395,7 +47392,7 @@ function mobileVisibility(scene, groups, casters) {
       float openSnow=smoothstep(2.,21.,vGlade)*smoothstep(.4,5.,shoulder)*(1.-.88*forest);
       // Wet sheen / black-ice specular reflections in ruts (Driveclub wet road feel).
       vec3 eye=normalize(cameraPosition-P);
-      float wetMask=${customTrack?"clamp(wetness*(.35+.65*pressure),0.,1.)*(1.-bank)":"clamp(.32+.68*pressure,0.,1.)*fade"};
+      float wetMask=clamp(.32+.68*pressure,0.,1.)*fade;
       float shine=0.,wetRibbon=0.;
       for(int i=0;i<6;i++) {
         vec3 l=lamps[i].xyz-P;
@@ -49330,21 +49327,21 @@ function mobileVisibility(scene, groups, casters) {
       pikespeak:  [[.24,.249,.26],[.145,.149,.16],[.385,.37,.357],[.223,.218,.21],.49,'Mountain night · Dry']
     };
     for(const d of RALLY_TRACKS){
-      const [roadAlbedo,rutAlbedo,bankAlbedo,floorAlbedo,fogDens,lighting]=nightSurface[d.id];
-      Object.assign(d,{roadAlbedo,rutAlbedo,bankAlbedo,floorAlbedo,fogDens,lighting,
-        headTint:null,skyTint:null,skyBase:.45,lampA:null,lampB:null,fogA:null,fogB:null,
-        fogAir:null,fogClear:null,skyAmbient:[.019,.024,.031],
-        foliageTint:[.3,.375,.345],barkTint:[.76,.784,.795]});
-      const intensity={sweetlamb:1,mikawa:.78,ouninpohja:.49}[d.id];
-      if(intensity){
-        d.rainLook=intensity;
-        d.glassRate=intensity;
-        d.precip=[.15+.85*intensity,5.3+2.4*intensity,2.9+.75*intensity,0];
-        d.surfaceMix[1]=.42+.52*intensity;
-        d.roadAlbedo=d.roadAlbedo.map(v=>v*(1-.17*intensity));
-        if(d.id==='ouninpohja'){d.muBase=.66;d.surface='Damp packed gravel · Blind crests'}
-      }
-      if(d.id==='turini')d.precip=[.36,1,1,0];
+      // Keep all map geometry, elevation, widths, trees, lamps and pace notes unchanged,
+      // while using the exact snow, fog, lighting, weather and surface from Severny Les.
+      Object.assign(d,{
+        roadAlbedo:null,rutAlbedo:null,bankAlbedo:null,floorAlbedo:null,
+        surfaceMix:[0.0,0.0,0.0,0.0],groundMist:1.0,
+        glassRate:1.0,glassSnow:1,rainLook:0.0,
+        precip:[1.0,1.0,1.0,0.0],sprayTint:[1.0,1.0,1.0],
+        foliageTint:[0.34,0.50,0.34],barkTint:[1.0,1.0,1.0],treeSnowKeep:1.0,
+        headTint:null,skyTint:null,skyBase:0.45,
+        lampA:null,lampB:null,fogA:null,fogB:null,bulbA:null,bulbB:null,
+        fogAir:null,fogClear:null,skyAmbient:[0.0,0.0,0.0],fogDens:1.0,
+        bankScale:1.0,rutScale:1.0,roughScale:1.0,
+        muBase:0.583,iceDip:0.0,dragBase:0.014,loosePenalty:0.157,
+        short:'Packed snow',surface:'Packed snow',lighting:'Severny Les · Winter night'
+      });
     }
     function stageMap(def,w=300,h=60){
       const p=def.route.points, x=p.map(a=>a[1]), y=p.map(a=>a[2]);
@@ -49474,7 +49471,7 @@ function mobileVisibility(scene, groups, casters) {
     const isCustomLoop = !!(customTrack && customTrack.mode === "loop");
     const isCustomEndless = !!(customTrack && customTrack.mode === "endless");
     const trackDef = customTrack?.def || null;
-    const stageVisibility=({sweetlamb:54,mikawa:57,turini:61,ouninpohja:64,fafe:69,acropolis:71,pikespeak:74})[trackDef?.id]??109;
+    const stageVisibility=109;
     const trackHalfWidth = trackDef ? trackDef.halfWidth : 4.86;
     const trackTreeOffset = trackDef ? (trackDef.treeOffset || 0) : 0;
     const trackBankScale = trackDef ? (trackDef.bankScale ?? 1.0) : 1.0;
@@ -49991,7 +49988,7 @@ uniform vec4 cachedRay[6];
 ${lampPathGLSL}
 float transmittance(float meters){
   return exp(-meters*fogDensMult*(.014+.005*skyGlow+.000053*meters))*
-     (1.-smoothstep(${customTrack?".4":".765"}*fogLimit,fogLimit,meters));
+     (1.-smoothstep(.765*fogLimit,fogLimit,meters));
 }
 vec3 fogAtLamp(int i,vec3 r,float endT){
  vec4 lamp=lamps[i];
@@ -50079,7 +50076,7 @@ vec3 winterFog(vec3 c,vec3 p) {
  // Converge to a single, almost black air colour on the trees, snow
  // and sky dome. The low mist dies away above the horizon. Keep the
  // lamp integral intact, including partial occlusion on nearby boughs.
- ${customTrack?"haze+=vec3(.028,.026,.023)*pow(scatter,34.)*exp(-len*.044)*smoothstep(.46*fogLimit,fogLimit,len);":""}
+
  float through=transmittance(len);
  float low=1.-smoothstep(-.035,.225,r.y);
  vec3 air=fogAirCol+low*fogClearCol*(.35+clearing*.65);
@@ -50095,7 +50092,7 @@ vec3 winterFog(vec3 c,vec3 p) {
       skyAmbient: { value: new T.Vector3(...(trackDef?.skyAmbient || [0.0, 0.0, 0.0])) },
       fogAirCol: { value: new T.Vector3(...(trackDef?.fogAir || [0.00020, 0.00029, 0.00044])) },
       fogClearCol: { value: new T.Vector3(...(trackDef?.fogClear || [0.00155, 0.00185, 0.00215])) },
-      fogDensMult: { value: customTrack?1.12+.42*trackDef.fogDens:1 } };
+      fogDensMult: { value: 1 } };
     if(customTrack){
       lightUniforms.roadFrames={value:new T.DataTexture(new Float32Array(321*4),321,1,T.RGBAFormat,T.FloatType)};
       lightUniforms.frameOrigin={value:0};lightUniforms.bearing={value:0};
@@ -53624,7 +53621,7 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
         }
       };
     }
-    const strokeTime = !customTrack ? 0.86 : (trackRainLook ? 1.12-.29*trackRainLook : 1.46);
+    const strokeTime = 0.86;
     const paneTilt = 0.718, paneZ = 0.016, bladeRest = -0.4, bladeCant = 0.401;
     const bladeAlong = 0.284;
     const blades = [
@@ -53729,7 +53726,7 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
         collected[0] = collected[1] = 0;
         rubber.reset();
         snow.reset();
-        if(!customTrack){
+        if(dcRain){
           state.left=state.right=0.36;
           for(let j=0;j<780;j++){
             const x=-.474+1.585*rand(),y=.017+.5*rand();
@@ -53813,7 +53810,7 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
         const v = dcRain ? min(1.85, speed / 19.0) : min(1.48, speed / 21.5), pressure = v * v;
         const cross = -0.91 * sin(st.beta) + (dcRain ? 0.042 * sin(4.3 * t) : 0.026 * sin(4 * t));
         const shower=1+.12*sin(1.64*t)+.083*sin(.43*t+.78)+.042*sin(7.33*t);
-        const air = !customTrack ? (95+340*v)*shower : (trackRainLook ? (255+665*v)*shower*trackRainLook : (10+131*v)*trackGlassRate);
+        const air = dcRain ? (95+340*v)*shower : (10+131*v)*trackGlassRate;
         airCarry += air * dt;
         while (airCarry >= 1) {
           airCarry--;
@@ -53826,11 +53823,11 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
           sprayCarry--;
           splash(t, rand() * spray < reachL);
         }
-        const base = !customTrack ? 0.36+0.26*v : (trackRainLook ? .32+.46*trackRainLook+.074*v : .18+.104*v);
+        const base = dcRain ? 0.36+0.26*v : .18+.104*v;
         const wetRate = dcRain ? 0.28 : 0.22, wetGain = dcRain ? 3.1 : 2.65;
         state.left = sat(state.left + dt * ((base - state.left) * wetRate + left * (1 - state.left) * wetGain));
         state.right = sat(state.right + dt * ((base - state.right) * wetRate + right * (1 - state.right) * wetGain));
-        if(!customTrack && speed > 1.8 && !st.titleShot){
+        if(dcRain && speed > 1.8 && !st.titleShot){
           driving += dt * (0.62 + 0.85 * v);
           const due = Number.isFinite(snow.nextWipe) ? t >= snow.nextWipe : driving >= 3.2 || dirty >= 0.52;
           if (t - state.start > 1.65 && due) wipe(t);
@@ -56520,7 +56517,7 @@ void main(){
      marks=wipeMarks(glass);
      ${dcRain?`float frost=max(smoothstep(.425,.518,glass.y+.027*(grad-.5)),max(
        1.-smoothstep(-.465,-.375,glass.x),smoothstep(.905,1.105,glass.x)));
-     frost*=1.-marks.w*.82; ${customTrack?'frost*=.08;':''}
+     frost*=1.-marks.w*.82;
      grit=frost*(.065+.48*valueNoise(glass*263.)*grad);
      drops=glassGrain(glass,148.,.035+.34*frost);`:`float frost=max(smoothstep(.382,.503,glass.y+.027*(grad-.5)),max(
        1.-smoothstep(-.46,-.337,glass.x),smoothstep(.866,1.099,glass.x)));
