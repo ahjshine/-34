@@ -35237,7 +35237,7 @@ window.STAGE_ROADS={"acropolis":{"length":4729.581,"points":[[0.0,0.0,0.0],[13.8
     }
     function get(object, geometry) {
       if (geometries[geometry.id] !== void 0) return geometry;
-      geometry.addEventListener("dispose", onGeometryDispose);
+      courseResource(geometry).addEventListener("dispose", onGeometryDispose);
       geometries[geometry.id] = new WeakRef(geometry);
       registry.register(geometry, geometry.id, geometry);
       info.memory.geometries++;
@@ -35509,7 +35509,7 @@ window.STAGE_ROADS={"acropolis":{"length":4729.581,"points":[[0.0,0.0,0.0],[13.8
       }
       if (object.isInstancedMesh) {
         if (object.hasEventListener("dispose", onInstancedMeshDispose) === false) {
-          object.addEventListener("dispose", onInstancedMeshDispose);
+          courseResource(object).addEventListener("dispose", onInstancedMeshDispose);
         }
         if (updateMap.get(object) !== frame) {
           attributes.update(object.instanceMatrix, gl.ARRAY_BUFFER);
@@ -38506,7 +38506,7 @@ window.STAGE_ROADS={"acropolis":{"length":4729.581,"points":[[0.0,0.0,0.0],[13.8
           if (cachedMaterial === void 0) {
             cachedMaterial = result.clone();
             materialsForVariant[keyB] = cachedMaterial;
-            material.addEventListener("dispose", onMaterialDispose);
+            courseResource(material).addEventListener("dispose", onMaterialDispose);
           }
           result = cachedMaterial;
         }
@@ -39784,7 +39784,7 @@ window.STAGE_ROADS={"acropolis":{"length":4729.581,"points":[[0.0,0.0,0.0],[13.8
       let forceUpload = false;
       if (textureProperties.__webglInit === void 0) {
         textureProperties.__webglInit = true;
-        texture.addEventListener("dispose", onTextureDispose);
+        courseResource(texture).addEventListener("dispose", onTextureDispose);
         track(texture);
       }
       const source = texture.source;
@@ -40432,7 +40432,7 @@ window.STAGE_ROADS={"acropolis":{"length":4729.581,"points":[[0.0,0.0,0.0],[13.8
       const texture = renderTarget.texture;
       const renderTargetProperties = properties.get(renderTarget);
       const textureProperties = properties.get(texture);
-      renderTarget.addEventListener("dispose", onRenderTargetDispose);
+      courseResource(renderTarget).addEventListener("dispose", onRenderTargetDispose);
       track(renderTarget);
       const textures = renderTarget.textures;
       const isCube = renderTarget.isWebGLCubeRenderTarget === true;
@@ -43397,7 +43397,7 @@ void main() {
         materialProperties.envMap = environments.get(material.envMap || materialProperties.environment, usePMREM);
         materialProperties.envMapRotation = materialProperties.environment !== null && material.envMap === null ? scene.environmentRotation : material.envMapRotation;
         if (programs === void 0) {
-          material.addEventListener("dispose", onMaterialDispose);
+          courseResource(material).addEventListener("dispose", onMaterialDispose);
           programs = /* @__PURE__ */ new Map();
           materialProperties.programs = programs;
           materialProperties.programVariants = /* @__PURE__ */ new Map();
@@ -44851,7 +44851,75 @@ void main() {
     };
   })();
   var initialDOM = Array.from(document.body.children).filter((el) => el.localName !== "script").map((el) => el.cloneNode(true));
-  function mountDrive(launch = null) {
+  // One WebGL context for the page. Only immutable model parts and textures span races.
+  const staticAssets = new Map(), retained = new WeakSet(), courseGPU = new Set();
+  let driveRenderer, switching = false;
+  function staticAsset(key, build) {
+    if (!staticAssets.has(key)) {
+      const value = build();
+      staticAssets.set(key, value);
+      for (const part of Array.isArray(value) ? value : [value])
+        if (part && typeof part === "object") retained.add(part);
+    }
+    return staticAssets.get(key);
+  }
+  function forgetGPU(e) {
+    courseGPU.delete(e.target);
+    e.target.removeEventListener("dispose", forgetGPU);
+  }
+  function courseResource(resource) {
+    if (!retained.has(resource) && !courseGPU.has(resource)) {
+      courseGPU.add(resource);
+      resource.addEventListener("dispose", forgetGPU);
+    }
+    return resource;
+  }
+  function releaseCourse(renderer) {
+    renderer.setRenderTarget(null);
+    renderer.renderLists.dispose();
+    const materials = [];
+    // Keep the program references alive until the replacement materials have compiled.
+    for (const item of [...courseGPU]) {
+      if (item.isMaterial) materials.push(item);
+      else if (courseGPU.has(item)) item.dispose();
+    }
+    renderer.resetState();
+    return materials;
+  }
+  const nextPaint = () => new Promise(resolve => requestAnimationFrame(resolve));
+  const routes = new Map();
+  let roadWorker;
+  function prepareRoute(def, build) {
+    if (!def) return null;
+    if (routes.has(def.id)) return routes.get(def.id);
+    try {
+      if (!roadWorker) {
+        const src = build.toString() + "\nonmessage=({data})=>postMessage([data.id,buildRoute(data)])";
+        const url = URL.createObjectURL(new Blob([src], {type:"text/javascript"}));
+        try { roadWorker = new Worker(url); } finally { URL.revokeObjectURL(url); }
+        roadWorker.onmessage = ({data:[id,result]}) => {
+          const job = routes.get(id);
+          if (job) { job.data = result; job.resolve(result); }
+          if ([...routes.values()].every(entry => entry.data)) {
+            roadWorker.terminate();
+            roadWorker = null;
+          }
+        };
+        roadWorker.onerror = () => {
+          for (const job of routes.values()) job.resolve(null);
+          routes.clear();
+          roadWorker.terminate();
+          roadWorker = null;
+        };
+      }
+      const job = {};
+      job.ready = new Promise(resolve => job.resolve = resolve);
+      roadWorker.postMessage({id:def.id,route:def.route,halfWidth:def.halfWidth,muBase:def.muBase});
+      routes.set(def.id, job);
+      return job;
+    } catch { return null; }
+  }
+  async function mountDrive(launch = null) {
     const phoneLayout = document.documentElement.classList.contains("handheld");
     const graphicsVariant = new URLSearchParams(location.search).get("detail");
     const lightPhone = phoneLayout && graphicsVariant !== "full";
@@ -45890,145 +45958,149 @@ function mobileVisibility(scene, groups, casters) {
         q.lineTo(u2, v);
         q.stroke();
       }
-      const needles = sheet(1024, 1024);
-      function paintBough(q, variant) {
-        const ridge = (u2) => 102 + 6 * cos2(u2 * 8 + variant) - 15 * sin2(u2 * Math.PI) + 26 * u2 * u2;
-        q.save();
-        q.beginPath();
-        q.rect(5, 5, 502, 246);
-        q.clip();
-        q.lineCap = "round";
-        const leaf = (x, y, r, d, tint) => {
-          const dx = r * cos2(d), dy = r * sin2(d);
-          stroke(q, x, y, x + dx, y + dy, 1.8, "#302f23");
-          let v = between(0.65, 1.32) * tint;
-          for (let side of [-1, 1]) {
-            q.beginPath();
-            for (let j = 0; j < 20; j++) {
-              const a = j / 20, b = d + side * between(0.3, 1.42), l = between(4, 17) * (1 - 0.28 * a);
-              q.moveTo(x + a * dx, y + a * dy);
-              q.lineTo(x + a * dx + cos2(b) * l, y + a * dy + sin2(b) * l);
-            }
-            ink(q, v * 49, v * 64, v * 51);
-            q.strokeStyle = q.fillStyle;
-            q.lineWidth = between(0.85, 2.1);
-            q.stroke();
-            v *= 1.14;
-          }
-        };
-        for (let i = 0; i < 45; i++) {
-          const u2 = i / 45, x = u2 * 446 + 5, y = ridge(u2);
-          stroke(q, x - 2, y, x + 13, ridge(u2 + 0.022), 12 * (1 - u2) + 2, "#48382e");
-        }
-        const clumps = [];
-        for (let i = 0; i < 36; i++) {
-          const u2 = i / 38, x = u2 * 446 + 4, y = ridge(u2);
-          const len = (0.72 + 0.35 * sin2(Math.PI * u2)) * between(45, 133) * (1 - 0.59 * u2 * u2);
-          const a = between(0.54, 1.72), dx = cos2(a) * len, dy = sin2(a) * len;
-          stroke(q, x, y, x + dx, y + dy, 2.5, "#3b3426");
-          for (let k = 0; k < 11; k++) {
-            const f = k / 11, ang = a + (k % 2 * 2 - 1) * between(0.4, 1.3);
-            leaf(x + dx * f, y + dy * f, between(15, 42) * (1 - 0.44 * f), ang, between(0.7, 1.1));
-          }
-          leaf(x + dx, y + dy, between(13, 25), a - 0.23, 1.1);
-          const amount = variant < 6 ? 1 : 0.6;
-          if (rand() < 0.77 * amount) clumps.push([x + dx * 0.42, y + dy * 0.42, len * 0.21 * amount, a - 0.33]);
-        }
-        for (let i = 0; i < 92; i++) {
-          const u2 = i / 92;
-          leaf(8 + u2 * 454, ridge(u2), between(18, 55), between(-1.6, 0.25), 1.1);
-        }
-        function snow(x, y, r, angle) {
-          const size = r * between(0.89, 1.34);
-          const brightness = between(0.9, 1.07);
-          for (let j = 0; j < 12; j++) {
-            const f = 1 - j / 12, g = 1 - f;
-            const c = brightness * (125 + g * 121 + between(-6, 7));
-            ink(q, c * 0.97, c * 0.995, c * 1.04);
-            oval(
-              q,
-              x + between(-3, 3),
-              y + (f - 0.5) * size * 0.88,
-              Math.max(2, size * (1.12 - 0.4 * g * g) + between(-2, 3)),
-              size * between(0.42, 0.64) * (1 - 0.52 * g),
-              angle
-            );
-          }
-        }
-        for (const c of clumps) snow(...c);
-        const weight = [1, 0.98, 0.62, 0.75, 1.1, 0.86, 0.27, 0.39][variant];
-        for (let i = 0; i < 37; i++) {
-          const u2 = i / 37, x = u2 * 459 + 6;
-          const r = between(24, 49) * weight * (1 - 0.53 * u2 * u2);
-          if (weight > 0.5 || rand() < 0.57)
-            snow(x, ridge(u2) - r * 0.67 + between(-8, 7), r, between(-0.31, 0.43) + u2 * 0.16);
-        }
-        for (let j = 0; j < 280; j++) {
-          const x = between(20, 467), y = ridge(x / 465) + between(-12, 64);
-          const b = between(130, 234);
-          ink(q, b, b, b + 4);
-          oval(q, x, y, between(0.6, 2.6), between(0.5, 1.9));
-        }
-        q.restore();
-      }
-      for (let i = 0; i < 8; i++) {
-        needles.save();
-        needles.translate(i % 2 * 512, (i >> 1) * 256);
-        paintBough(needles, i);
-        needles.restore();
-      }
-      const crowns = sheet(1024, 1024);
-      for (let t = 0; t < 4; t++) {
-        const q = crowns;
-        q.save();
-        q.translate(t * 256, 0);
-        q.beginPath();
-        q.rect(5, 5, 246, 1014);
-        q.clip();
-        q.fillStyle = "#504339";
-        q.beginPath();
-        q.moveTo(121, 1018);
-        q.lineTo(129, 9);
-        q.lineTo(135, 1018);
-        q.fill();
-        const extent = [930, 570, 820, 985][t];
-        for (let i = 0; i < 120; i++) {
-          let m = i / 120, h2 = extent * (1 - m);
-          const side = i % 2 ? 1 : -1;
-          const len = 112 * Math.pow(1 - m, 0.65) * between(0.43, 1.13);
+      const [boughTex,crownTex,woodTex,afterPaint] = staticAsset("forest", () => {
+        const needles = sheet(1024, 1024);
+        function paintBough(q, variant) {
+          const ridge = (u2) => 102 + 6 * cos2(u2 * 8 + variant) - 15 * sin2(u2 * Math.PI) + 26 * u2 * u2;
           q.save();
-          q.translate(127 + sin2(h2 * 0.021) * 3, h2 + 12);
-          q.scale(side, 1);
-          q.rotate(between(-0.15, 0.42));
-          const b = int(8);
-          q.drawImage(
-            needles.canvas,
-            b % 2 * 512,
-            (b >> 1) * 256,
-            512,
-            256,
-            0,
-            -len * 0.24,
-            len,
-            len * 0.7
-          );
+          q.beginPath();
+          q.rect(5, 5, 502, 246);
+          q.clip();
+          q.lineCap = "round";
+          const leaf = (x, y, r, d, tint) => {
+            const dx = r * cos2(d), dy = r * sin2(d);
+            stroke(q, x, y, x + dx, y + dy, 1.8, "#302f23");
+            let v = between(0.65, 1.32) * tint;
+            for (let side of [-1, 1]) {
+              q.beginPath();
+              for (let j = 0; j < 20; j++) {
+                const a = j / 20, b = d + side * between(0.3, 1.42), l = between(4, 17) * (1 - 0.28 * a);
+                q.moveTo(x + a * dx, y + a * dy);
+                q.lineTo(x + a * dx + cos2(b) * l, y + a * dy + sin2(b) * l);
+              }
+              ink(q, v * 49, v * 64, v * 51);
+              q.strokeStyle = q.fillStyle;
+              q.lineWidth = between(0.85, 2.1);
+              q.stroke();
+              v *= 1.14;
+            }
+          };
+          for (let i = 0; i < 45; i++) {
+            const u2 = i / 45, x = u2 * 446 + 5, y = ridge(u2);
+            stroke(q, x - 2, y, x + 13, ridge(u2 + 0.022), 12 * (1 - u2) + 2, "#48382e");
+          }
+          const clumps = [];
+          for (let i = 0; i < 36; i++) {
+            const u2 = i / 38, x = u2 * 446 + 4, y = ridge(u2);
+            const len = (0.72 + 0.35 * sin2(Math.PI * u2)) * between(45, 133) * (1 - 0.59 * u2 * u2);
+            const a = between(0.54, 1.72), dx = cos2(a) * len, dy = sin2(a) * len;
+            stroke(q, x, y, x + dx, y + dy, 2.5, "#3b3426");
+            for (let k = 0; k < 11; k++) {
+              const f = k / 11, ang = a + (k % 2 * 2 - 1) * between(0.4, 1.3);
+              leaf(x + dx * f, y + dy * f, between(15, 42) * (1 - 0.44 * f), ang, between(0.7, 1.1));
+            }
+            leaf(x + dx, y + dy, between(13, 25), a - 0.23, 1.1);
+            const amount = variant < 6 ? 1 : 0.6;
+            if (rand() < 0.77 * amount) clumps.push([x + dx * 0.42, y + dy * 0.42, len * 0.21 * amount, a - 0.33]);
+          }
+          for (let i = 0; i < 92; i++) {
+            const u2 = i / 92;
+            leaf(8 + u2 * 454, ridge(u2), between(18, 55), between(-1.6, 0.25), 1.1);
+          }
+          function snow(x, y, r, angle) {
+            const size = r * between(0.89, 1.34);
+            const brightness = between(0.9, 1.07);
+            for (let j = 0; j < 12; j++) {
+              const f = 1 - j / 12, g = 1 - f;
+              const c = brightness * (125 + g * 121 + between(-6, 7));
+              ink(q, c * 0.97, c * 0.995, c * 1.04);
+              oval(
+                q,
+                x + between(-3, 3),
+                y + (f - 0.5) * size * 0.88,
+                Math.max(2, size * (1.12 - 0.4 * g * g) + between(-2, 3)),
+                size * between(0.42, 0.64) * (1 - 0.52 * g),
+                angle
+              );
+            }
+          }
+          for (const c of clumps) snow(...c);
+          const weight = [1, 0.98, 0.62, 0.75, 1.1, 0.86, 0.27, 0.39][variant];
+          for (let i = 0; i < 37; i++) {
+            const u2 = i / 37, x = u2 * 459 + 6;
+            const r = between(24, 49) * weight * (1 - 0.53 * u2 * u2);
+            if (weight > 0.5 || rand() < 0.57)
+              snow(x, ridge(u2) - r * 0.67 + between(-8, 7), r, between(-0.31, 0.43) + u2 * 0.16);
+          }
+          for (let j = 0; j < 280; j++) {
+            const x = between(20, 467), y = ridge(x / 465) + between(-12, 64);
+            const b = between(130, 234);
+            ink(q, b, b, b + 4);
+            oval(q, x, y, between(0.6, 2.6), between(0.5, 1.9));
+          }
           q.restore();
         }
-        q.restore();
-      }
-      const bark = sheet(256, 512);
-      bark.fillStyle = "#806653";
-      bark.fillRect(0, 0, 256, 512);
-      for (let i = 0; i < 13500; i++) {
-        const x = rand() * 256, y = rand() * 512;
-        const r = between(0.38, 1.53);
-        ink(bark, 117 * r + 7, 96 * r + 10, 76 * r + 11);
-        const w2 = between(0.6, 4), h2 = between(1.3, 17), a = between(-0.28, 0.25);
-        oval(bark, x, y, w2, h2, a);
-        if (y < 18) oval(bark, x, y + 512, w2, h2, a);
-        if (y > 494) oval(bark, x, y - 512, w2, h2, a);
-      }
-      const boughTex = atlas(needles), crownTex = atlas(crowns), woodTex = atlas(bark, true);
+        for (let i = 0; i < 8; i++) {
+          needles.save();
+          needles.translate(i % 2 * 512, (i >> 1) * 256);
+          paintBough(needles, i);
+          needles.restore();
+        }
+        const crowns = sheet(1024, 1024);
+        for (let t = 0; t < 4; t++) {
+          const q = crowns;
+          q.save();
+          q.translate(t * 256, 0);
+          q.beginPath();
+          q.rect(5, 5, 246, 1014);
+          q.clip();
+          q.fillStyle = "#504339";
+          q.beginPath();
+          q.moveTo(121, 1018);
+          q.lineTo(129, 9);
+          q.lineTo(135, 1018);
+          q.fill();
+          const extent = [930, 570, 820, 985][t];
+          for (let i = 0; i < 120; i++) {
+            let m = i / 120, h2 = extent * (1 - m);
+            const side = i % 2 ? 1 : -1;
+            const len = 112 * Math.pow(1 - m, 0.65) * between(0.43, 1.13);
+            q.save();
+            q.translate(127 + sin2(h2 * 0.021) * 3, h2 + 12);
+            q.scale(side, 1);
+            q.rotate(between(-0.15, 0.42));
+            const b = int(8);
+            q.drawImage(
+              needles.canvas,
+              b % 2 * 512,
+              (b >> 1) * 256,
+              512,
+              256,
+              0,
+              -len * 0.24,
+              len,
+              len * 0.7
+            );
+            q.restore();
+          }
+          q.restore();
+        }
+        const bark = sheet(256, 512);
+        bark.fillStyle = "#806653";
+        bark.fillRect(0, 0, 256, 512);
+        for (let i = 0; i < 13500; i++) {
+          const x = rand() * 256, y = rand() * 512;
+          const r = between(0.38, 1.53);
+          ink(bark, 117 * r + 7, 96 * r + 10, 76 * r + 11);
+          const w2 = between(0.6, 4), h2 = between(1.3, 17), a = between(-0.28, 0.25);
+          oval(bark, x, y, w2, h2, a);
+          if (y < 18) oval(bark, x, y + 512, w2, h2, a);
+          if (y > 494) oval(bark, x, y - 512, w2, h2, a);
+        }
+        const boughTex = atlas(needles), crownTex = atlas(crowns), woodTex = atlas(bark, true);
+        return [boughTex,crownTex,woodTex,seed];
+      });
+      seed = afterPaint;
       function material(map, barkMode, transition = false) {
         return new THREE.ShaderMaterial({
           uniforms: { ...lightUniforms2, forestAlbedo: { value: map }, foliageTint: { value: new THREE.Vector3(...(trackDef?.foliageTint || [0.34, 0.50, 0.34])) }, barkTint: { value: new THREE.Vector3(...(trackDef?.barkTint || [1, 1, 1])) }, treeSnowKeep: { value: trackDef?.treeSnowKeep ?? 1.0 } },
@@ -49339,7 +49411,7 @@ function mobileVisibility(scene, groups, casters) {
       const marker=(a,c)=>'<circle cx="'+a[0]+'" cy="'+a[1]+'" r="3.2" stroke="none" fill="'+c+'"/>';
       return '<path fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" d="M'+pts.join('L')+'"/>'+marker(pts[0],'#abed98')+marker(pts.at(-1),'#ff8840');
     }
-    function createCustomRally(def){
+    function buildRoute(def){
       // Signed cross-track distance x and WGS84 chainage s form the local driving frame.
       const {points,length:L,elevation:H}=def.route,N=Math.ceil(L),step=L/N;
       const X=[],Y=[],A=[],E=[],rawX=[],rawY=[];
@@ -49365,13 +49437,6 @@ function mobileVisibility(scene, groups, casters) {
         if(i)a+=Math.round((A[i-1]-a)/(2*Math.PI))*2*Math.PI;
         A.push(a);
       }
-      const turn=A[N]-A[0],sample=(arr,m)=>{
-        const p=Math.max(0,Math.min(N,m/step)),i=Math.min(N-1,Math.floor(p));
-        return arr[i]+(arr[i+1]-arr[i])*(p-i);
-      };
-      function angle(s){const k=Math.floor(s/L);return sample(A,s-k*L)+k*turn}
-      function level(s){const k=Math.floor(s/L);return sample(E,s-k*L)+k*E[N]}
-      function profile(s,grade){return grade?(level(s+1)-level(s-1))*.5:level(s)}
       const bends=[];
       const bounds=[[],[]];
       for(let i=0;i<=N;i++){
@@ -49406,8 +49471,6 @@ function mobileVisibility(scene, groups, casters) {
         for(let i=N-1;i>=0;i--)a[i]=Math.min(a[i],a[i+1]+.26);
         return a;
       });
-      const insideAt=(s,side)=>sample(inside[side<0?0:1],s-L*Math.floor(s/L));
-      const widthAt=(s,side)=>sample(bounds[side<0?0:1],s-L*Math.floor(s/L));
       for(let i=2;i<N-2;){
         const delta=j=>A[Math.min(N,j+6)]-A[Math.max(0,j-6)];
         if(Math.abs(delta(i))<.067){i++;continue}
@@ -49420,6 +49483,19 @@ function mobileVisibility(scene, groups, casters) {
         const r=12/Math.abs(delta(peak)),speed=5*Math.round(Math.min(115,Math.max(20,Math.sqrt(r*def.muBase*9.81)*3.38))/5);
         bends.push({a:start*step,b:i*step,apex:peak*step,direction,speed,tight:r<47,outside:-direction});
       }
+      return {X,Y,A,E,bounds,inside,bends,L,N,step};
+    }
+    function createCustomRally(def){
+      const {X,Y,A,E,bounds,inside,bends,L,N,step}=routes.get(def.id)?.data || buildRoute(def);
+      const turn=A[N]-A[0],sample=(arr,m)=>{
+        const p=Math.max(0,Math.min(N,m/step)),i=Math.min(N-1,Math.floor(p));
+        return arr[i]+(arr[i+1]-arr[i])*(p-i);
+      };
+      function angle(s){const k=Math.floor(s/L);return sample(A,s-k*L)+k*turn}
+      function level(s){const k=Math.floor(s/L);return sample(E,s-k*L)+k*E[N]}
+      function profile(s,grade){return grade?(level(s+1)-level(s-1))*.5:level(s)}
+      const insideAt=(s,side)=>sample(inside[side<0?0:1],s-L*Math.floor(s/L));
+      const widthAt=(s,side)=>sample(bounds[side<0?0:1],s-L*Math.floor(s/L));
       const windowBends=(lo,hi)=>{
         const out=[];
         for(let j=Math.floor(lo/L);j<=Math.floor(hi/L);j++)for(const p of bends){
@@ -50071,7 +50147,7 @@ vec3 winterFog(vec3 c,vec3 p) {
  
  return c*through+haze+air*(1.-through);
 }`;
-    const lightUniforms = { beamMap: { value: reflectorMap() }, clearing: { value: 0 }, airTime: { value: 0 }, fogLimit: { value: stageVisibility }, car: { value: V() }, aim: { value: V() }, beamUp: { value: V(0, 1, 0) }, lamps: { value: Array.from({ length: 6 }, () => new T.Vector4()) }, skyGlow: { value: 1 },
+    const lightUniforms = { beamMap: { value: staticAsset("lowBeam", reflectorMap) }, clearing: { value: 0 }, airTime: { value: 0 }, fogLimit: { value: stageVisibility }, car: { value: V() }, aim: { value: V() }, beamUp: { value: V(0, 1, 0) }, lamps: { value: Array.from({ length: 6 }, () => new T.Vector4()) }, skyGlow: { value: 1 },
       lampColA: { value: new T.Vector3(...(trackDef?.lampA || [0.84, 0.888, 0.966])) },
       lampColB: { value: new T.Vector3(...(trackDef?.lampB || [1.47, 0.69, 0.198])) },
       lampFogA: { value: new T.Vector3(...(trackDef?.fogA || [0.86, 0.917, 1.0])) },
@@ -52148,6 +52224,17 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
     }
     if (endless) ensureFixtures(0);
     else sprintFixtures();
+    if (launch?.progress) {
+      // Procedural stages have no route file. Trace the generated road once it exists.
+      if (!customTrack) {
+        const length = endless ? 1500 : routeLength, xs = [];
+        for(let m=0;m<=length;m+=4) xs.push(roadX(roadStation(m)));
+        const low = Math.min(...xs), scale = 72 / Math.max(1,Math.max(...xs)-low);
+        const points = xs.map((x,i) => [i,300*i/(xs.length-1),(x-low)*scale]);
+        launch.preview.innerHTML = stageMap({route:{points}},320,106);
+      }
+      await launch.progress(2);
+    }
     const updRoad = buildRoad(T, world, roadX, lightUniforms);
     const roadSurface = updRoad.surface;
     const updForest = buildForest(T, world, roadX, lightUniforms, outerWidening, roadSurface);
@@ -52846,7 +52933,7 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
         }
         return pack(N, H, G, wet, 194);
       }
-      const micro = emboss(), macro = wear();
+      const [micro, macro] = staticAsset("cabin", () => [emboss(), wear()]);
       const vary = `varying vec3 surfaceP,surfaceN;`;
       const common2 = `
  uniform sampler2D hideMap,wearMap;
@@ -53126,151 +53213,154 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
         m.add(mesh);
         return mesh;
       };
-      const W = 512, H = 256, heights = new Float32Array(W * H), rgba = new Uint8ClampedArray(W * H * 4);
-      function drop(x, y, r, stretch, lean, amp) {
-        const R = r * stretch, phase = rand() * tau;
-        const left = Math.max(0, Math.floor((x - 1.6 * r + hw) * W / (2 * hw)));
-        const right = Math.min(W - 1, Math.ceil((x + 1.6 * r + hw) * W / (2 * hw)));
-        const bottom = Math.max(0, Math.floor((y - 1.18 * R + hh) * H / (2 * hh)));
-        const top = Math.min(H - 1, Math.ceil((y + 1.18 * R + hh) * H / (2 * hh)));
-        for (let j = bottom; j <= top; j++) {
-          const v = ((j + 0.5) * hh * 2 / H - hh - y) / R;
-          for (let i = left; i <= right; i++) {
-            const u2 = ((i + 0.5) * hw * 2 / W - hw - x) / r - v * lean;
-            const z = 1 - v * v - u2 * u2 * (1 + 0.29 * v + 0.13 * sin2(3 * v + phase) + 0.075 * cos2(7 * u2 + v));
-            if (z <= 0) continue;
-            const h2 = amp * r * z * (1.16 - 0.16 * z);
-            const index = i + j * W;
-            heights[index] = Math.max(heights[index], h2);
+      const [roughnessMap,metalnessMap,afterGlass] = staticAsset("mirror/"+k, () => {
+        const W = 512, H = 256, heights = new Float32Array(W * H), rgba = new Uint8ClampedArray(W * H * 4);
+        function drop(x, y, r, stretch, lean, amp) {
+          const R = r * stretch, phase = rand() * tau;
+          const left = Math.max(0, Math.floor((x - 1.6 * r + hw) * W / (2 * hw)));
+          const right = Math.min(W - 1, Math.ceil((x + 1.6 * r + hw) * W / (2 * hw)));
+          const bottom = Math.max(0, Math.floor((y - 1.18 * R + hh) * H / (2 * hh)));
+          const top = Math.min(H - 1, Math.ceil((y + 1.18 * R + hh) * H / (2 * hh)));
+          for (let j = bottom; j <= top; j++) {
+            const v = ((j + 0.5) * hh * 2 / H - hh - y) / R;
+            for (let i = left; i <= right; i++) {
+              const u2 = ((i + 0.5) * hw * 2 / W - hw - x) / r - v * lean;
+              const z = 1 - v * v - u2 * u2 * (1 + 0.29 * v + 0.13 * sin2(3 * v + phase) + 0.075 * cos2(7 * u2 + v));
+              if (z <= 0) continue;
+              const h2 = amp * r * z * (1.16 - 0.16 * z);
+              const index = i + j * W;
+              heights[index] = Math.max(heights[index], h2);
+            }
           }
         }
-      }
-      for (let i = 0; i < 237; i++) {
-        const edge = rand();
-        let x = scope(-hw, hw), y = scope(-hh, hh);
-        if (edge < 0.25) x = k * (hw - 0.033 * rand() ** 1.5);
-        else if (edge < 0.46) y = hh - 0.025 * rand() ** 1.35;
-        const r = 33e-5 + 173e-5 * rand() ** 3;
-        const lean = scope(-0.35, 0.16) * k;
-        drop(x, y, r, scope(0.82, 1.42), lean, scope(0.21, 0.56));
-        if (r > 12e-4 && rand() < 0.37) {
-          drop(x + lean * r, y + r * 1.28, r * 0.55, scope(1.34, 2.1), lean * 0.58, 0.4);
-          drop(x + scope(-1.7, 1.7) * r, y + scope(1.7, 3.8) * r, r * 0.28, 1.16, -lean, 0.34);
-        }
-      }
-      const shellSeed = seed;
-      seed = k < 0 ? 839273 : 682101;
-      const salt = new Float32Array(W * H), mist = new Float32Array(W * H);
-      const residue = new Uint8ClampedArray(W * H * 4);
-      function stain(x, y, rx, ry, angle, power, irregularity) {
-        const c = cos2(angle), s = sin2(angle), phase = rand() * tau;
-        const dx = Math.abs(c * rx) + Math.abs(s * ry), dy = Math.abs(c * ry) + Math.abs(s * rx);
-        const left = Math.max(0, Math.floor((x - 1.42 * dx + hw) * W / (2 * hw)));
-        const right = Math.min(W - 1, Math.ceil((x + 1.42 * dx + hw) * W / (2 * hw)));
-        const bottom = Math.max(0, Math.floor((y - 1.42 * dy + hh) * H / (2 * hh)));
-        const top = Math.min(H - 1, Math.ceil((y + 1.42 * dy + hh) * H / (2 * hh)));
-        for (let j = bottom; j <= top; j++) for (let i = left; i <= right; i++) {
-          const X = (i + 0.5) * 2 * hw / W - hw - x, Y = (j + 0.5) * 2 * hh / H - hh - y;
-          const u2 = (c * X + s * Y) / rx, v = (-s * X + c * Y) / ry;
-          const a = sin2(4.6 * u2 + phase + cos2(6 * v)), b = sin2(9.7 * v - 2 * u2 + phase), e = cos2(17 * u2 + 13 * v - phase);
-          const d = Math.hypot(u2, v) + irregularity * (0.116 * a + 0.064 * b + 0.034 * e);
-          if (d > 1.3) continue;
-          const line = Math.exp(-((d - 0.925) ** 2) / 0.022);
-          const grain = 0.76 + 0.13 * e + 0.21 * rand(), body = clamp2((1.012 - d) * 3.1);
-          const amount = power * grain * (0.19 * body + line * clamp2(0.46 + 0.49 * b + 0.37 * a));
-          const n = j * W + i;
-          salt[n] = Math.max(salt[n], amount);
-          mist[n] = Math.max(mist[n], power * body * (0.55 + 0.25 * a + 0.2 * b) * grain);
-        }
-      }
-      for (let i = 0; i < 33; i++) {
-        const x = k * scope(-0.072, 0.09), y = scope(-0.048, 0.025);
-        const r = scope(22e-4, 0.0108), tilt2 = k * scope(-0.2, 0.46);
-        stain(x, y, r, r * scope(0.61, 1.9), tilt2, scope(0.23, 0.71), 1);
-      }
-      for (const [x, y, rx, ry, tilt2, opacity] of [
-        [0.055, -0.032, 0.044, 0.019, -0.17, 0.73],
-        [0.079, -4e-3, 0.016, 0.045, -0.26, 0.51],
-        [0.017, -0.018, 0.032, 6e-3, 0.37, 0.45],
-        [-0.045, -0.04, 0.041, 0.013, 0.26, 0.56],
-        [0.026, -0.036, 0.031, 9e-3, -0.15, 0.42],
-        [-0.021, -0.015, 7e-3, 0.021, 0.34, 0.52]
-      ]) stain(k * x + scope(-3e-3, 3e-3), y, rx, ry, k * tilt2, opacity, 1.35);
-      const beads = [
-        [68, -25, 3.8, 1.24, 17, 1],
-        [42, -12, 3.2, 1.18, 11, 0],
-        [22, -33, 3.7, 1.23, 8, 1],
-        [-12, -19, 2.7, 1.08, 14, 0],
-        [-46, -28, 2.9, 1.17, 6, 0],
-        [-61, 5, 2.4, 1.02, 0, 1],
-        [62, 8, 3, 1.24, 12, 0],
-        [31, 21, 2.55, 1.1, 0, 1],
-        [5, 4, 2.3, 1.06, 5, 0],
-        [81, -6, 2.8, 1.14, 8, 0],
-        [-31, 18, 2.3, 1.11, 4, 0],
-        [46, -34, 2.1, 1.09, 0, 0]
-      ];
-      for (const [X, Y, R, stretch, L, pair] of beads) {
-        const x = k * X * 1e-3 + scope(-35e-4, 35e-4), y = Y * 1e-3 + scope(-22e-4, 22e-4);
-        const r = R * 1e-3 * scope(0.92, 1.09), length = L * 1e-3;
-        const lean = -k * scope(0.14, 0.46);
-        drop(x, y, r, stretch, lean * 0.57, scope(0.52, 0.71));
-        if (pair) drop(x + k * r * 0.95, y + r * 0.48, r * 0.78, 1.13, -lean * 0.4, 0.54);
-        if (length > 0) {
-          const wave = rand() * tau;
-          for (let d = r * 0.52; d < length; d += 48e-5) {
-            const f = d / length, z = wave + f * 7.7;
-            const dx = d * lean + 4e-4 * sin2(z) + 13e-5 * sin2(z * 2.7);
-            const breadth = (0.15 + 0.45 * (1 - f) ** 3 + 0.06 * cos2(z)) * r;
-            drop(x + dx, y + d, breadth, 1.68, lean * 0.3, 0.24 + 0.19 * (1 - f));
+        for (let i = 0; i < 237; i++) {
+          const edge = rand();
+          let x = scope(-hw, hw), y = scope(-hh, hh);
+          if (edge < 0.25) x = k * (hw - 0.033 * rand() ** 1.5);
+          else if (edge < 0.46) y = hh - 0.025 * rand() ** 1.35;
+          const r = 33e-5 + 173e-5 * rand() ** 3;
+          const lean = scope(-0.35, 0.16) * k;
+          drop(x, y, r, scope(0.82, 1.42), lean, scope(0.21, 0.56));
+          if (r > 12e-4 && rand() < 0.37) {
+            drop(x + lean * r, y + r * 1.28, r * 0.55, scope(1.34, 2.1), lean * 0.58, 0.4);
+            drop(x + scope(-1.7, 1.7) * r, y + scope(1.7, 3.8) * r, r * 0.28, 1.16, -lean, 0.34);
           }
-          stain(x + lean * length * 0.4, y + length * 0.43, r * 0.92, length * 0.72, -lean * 0.91, 0.72, 0.95);
-          drop(x + lean * (length + 2e-3), y + length + 22e-4, r * 0.27, 1.13, lean, 0.42);
         }
-        for (let i = 0; i < 4; i++) {
-          const a = tau * rand(), dist = r * scope(1.38, 3.89);
-          drop(x + dist * cos2(a), y + dist * sin2(a), r * scope(0.15, 0.43), scope(0.83, 1.41), lean, 0.45);
+        const shellSeed = seed;
+        seed = k < 0 ? 839273 : 682101;
+        const salt = new Float32Array(W * H), mist = new Float32Array(W * H);
+        const residue = new Uint8ClampedArray(W * H * 4);
+        function stain(x, y, rx, ry, angle, power, irregularity) {
+          const c = cos2(angle), s = sin2(angle), phase = rand() * tau;
+          const dx = Math.abs(c * rx) + Math.abs(s * ry), dy = Math.abs(c * ry) + Math.abs(s * rx);
+          const left = Math.max(0, Math.floor((x - 1.42 * dx + hw) * W / (2 * hw)));
+          const right = Math.min(W - 1, Math.ceil((x + 1.42 * dx + hw) * W / (2 * hw)));
+          const bottom = Math.max(0, Math.floor((y - 1.42 * dy + hh) * H / (2 * hh)));
+          const top = Math.min(H - 1, Math.ceil((y + 1.42 * dy + hh) * H / (2 * hh)));
+          for (let j = bottom; j <= top; j++) for (let i = left; i <= right; i++) {
+            const X = (i + 0.5) * 2 * hw / W - hw - x, Y = (j + 0.5) * 2 * hh / H - hh - y;
+            const u2 = (c * X + s * Y) / rx, v = (-s * X + c * Y) / ry;
+            const a = sin2(4.6 * u2 + phase + cos2(6 * v)), b = sin2(9.7 * v - 2 * u2 + phase), e = cos2(17 * u2 + 13 * v - phase);
+            const d = Math.hypot(u2, v) + irregularity * (0.116 * a + 0.064 * b + 0.034 * e);
+            if (d > 1.3) continue;
+            const line = Math.exp(-((d - 0.925) ** 2) / 0.022);
+            const grain = 0.76 + 0.13 * e + 0.21 * rand(), body = clamp2((1.012 - d) * 3.1);
+            const amount = power * grain * (0.19 * body + line * clamp2(0.46 + 0.49 * b + 0.37 * a));
+            const n = j * W + i;
+            salt[n] = Math.max(salt[n], amount);
+            mist[n] = Math.max(mist[n], power * body * (0.55 + 0.25 * a + 0.2 * b) * grain);
+          }
         }
-      }
-      for (let i = 0; i < 180; i++) {
-        const q = i / 180;
-        const r = 11e-4 + 74e-5 * sin2(q * 37) + 28e-5 * sin2(q * 71 + 2);
-        if (r > 64e-5) drop(k * (q - 0.5) * 0.167, -hh + 39e-5, r * 1.6, 0.93, 0.12, 0.43);
-        if (q < 0.62 && r > 1e-3) drop(k * (hw - 34e-5), -0.037 + q * 0.087, 0.58 * r, 1.92, -0.1, 0.38);
-      }
-      seed = shellSeed;
-      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-        const index = j * W + i, h2 = heights[index];
-        const nx = heights[j * W + Math.max(i - 1, 0)] - heights[j * W + Math.min(i + 1, W - 1)];
-        const ny = heights[Math.max(j - 1, 0) * W + i] - heights[Math.min(j + 1, H - 1) * W + i];
-        const cover2 = clamp2(0.19 * (Math.abs(nx) + Math.abs(ny)) / 19e-5 + h2 / 165e-6);
-        rgba[index * 4] = 128 + 125 * nx * W / (4 * hw);
-        rgba[index * 4 + 1] = 128 + 125 * ny * H / (4 * hh);
-        rgba[index * 4 + 2] = 255 * h2 / 167e-5;
-        rgba[index * 4 + 3] = 255 * cover2;
-        const steep = Math.hypot(nx * W / (4 * hw), ny * H / (4 * hh));
-        residue[index * 4] = 255 * salt[index];
-        residue[index * 4 + 1] = 255 * mist[index];
-        residue[index * 4 + 2] = 255 * cover2 * clamp2(steep * 1.52) * clamp2(1.15 - h2 / 94e-5);
-        residue[index * 4 + 3] = 255 * clamp2(steep);
-      }
-      function data(bytes, name) {
-        const map = new T2.DataTexture(new Uint8Array(bytes.buffer), W, H, T2.RGBAFormat);
-        map.name = name + (k < 0 ? " \u2022 driver" : " \u2022 passenger");
-        map.generateMipmaps = true;
-        map.minFilter = T2.LinearMipmapLinearFilter;
-        map.magFilter = T2.LinearFilter;
-        map.anisotropy = 4;
-        map.needsUpdate = true;
-        return map;
-      }
+        for (let i = 0; i < 33; i++) {
+          const x = k * scope(-0.072, 0.09), y = scope(-0.048, 0.025);
+          const r = scope(22e-4, 0.0108), tilt2 = k * scope(-0.2, 0.46);
+          stain(x, y, r, r * scope(0.61, 1.9), tilt2, scope(0.23, 0.71), 1);
+        }
+        for (const [x, y, rx, ry, tilt2, opacity] of [
+          [0.055, -0.032, 0.044, 0.019, -0.17, 0.73],
+          [0.079, -4e-3, 0.016, 0.045, -0.26, 0.51],
+          [0.017, -0.018, 0.032, 6e-3, 0.37, 0.45],
+          [-0.045, -0.04, 0.041, 0.013, 0.26, 0.56],
+          [0.026, -0.036, 0.031, 9e-3, -0.15, 0.42],
+          [-0.021, -0.015, 7e-3, 0.021, 0.34, 0.52]
+        ]) stain(k * x + scope(-3e-3, 3e-3), y, rx, ry, k * tilt2, opacity, 1.35);
+        const beads = [
+          [68, -25, 3.8, 1.24, 17, 1],
+          [42, -12, 3.2, 1.18, 11, 0],
+          [22, -33, 3.7, 1.23, 8, 1],
+          [-12, -19, 2.7, 1.08, 14, 0],
+          [-46, -28, 2.9, 1.17, 6, 0],
+          [-61, 5, 2.4, 1.02, 0, 1],
+          [62, 8, 3, 1.24, 12, 0],
+          [31, 21, 2.55, 1.1, 0, 1],
+          [5, 4, 2.3, 1.06, 5, 0],
+          [81, -6, 2.8, 1.14, 8, 0],
+          [-31, 18, 2.3, 1.11, 4, 0],
+          [46, -34, 2.1, 1.09, 0, 0]
+        ];
+        for (const [X, Y, R, stretch, L, pair] of beads) {
+          const x = k * X * 1e-3 + scope(-35e-4, 35e-4), y = Y * 1e-3 + scope(-22e-4, 22e-4);
+          const r = R * 1e-3 * scope(0.92, 1.09), length = L * 1e-3;
+          const lean = -k * scope(0.14, 0.46);
+          drop(x, y, r, stretch, lean * 0.57, scope(0.52, 0.71));
+          if (pair) drop(x + k * r * 0.95, y + r * 0.48, r * 0.78, 1.13, -lean * 0.4, 0.54);
+          if (length > 0) {
+            const wave = rand() * tau;
+            for (let d = r * 0.52; d < length; d += 48e-5) {
+              const f = d / length, z = wave + f * 7.7;
+              const dx = d * lean + 4e-4 * sin2(z) + 13e-5 * sin2(z * 2.7);
+              const breadth = (0.15 + 0.45 * (1 - f) ** 3 + 0.06 * cos2(z)) * r;
+              drop(x + dx, y + d, breadth, 1.68, lean * 0.3, 0.24 + 0.19 * (1 - f));
+            }
+            stain(x + lean * length * 0.4, y + length * 0.43, r * 0.92, length * 0.72, -lean * 0.91, 0.72, 0.95);
+            drop(x + lean * (length + 2e-3), y + length + 22e-4, r * 0.27, 1.13, lean, 0.42);
+          }
+          for (let i = 0; i < 4; i++) {
+            const a = tau * rand(), dist = r * scope(1.38, 3.89);
+            drop(x + dist * cos2(a), y + dist * sin2(a), r * scope(0.15, 0.43), scope(0.83, 1.41), lean, 0.45);
+          }
+        }
+        for (let i = 0; i < 180; i++) {
+          const q = i / 180;
+          const r = 11e-4 + 74e-5 * sin2(q * 37) + 28e-5 * sin2(q * 71 + 2);
+          if (r > 64e-5) drop(k * (q - 0.5) * 0.167, -hh + 39e-5, r * 1.6, 0.93, 0.12, 0.43);
+          if (q < 0.62 && r > 1e-3) drop(k * (hw - 34e-5), -0.037 + q * 0.087, 0.58 * r, 1.92, -0.1, 0.38);
+        }
+        seed = shellSeed;
+        for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+          const index = j * W + i, h2 = heights[index];
+          const nx = heights[j * W + Math.max(i - 1, 0)] - heights[j * W + Math.min(i + 1, W - 1)];
+          const ny = heights[Math.max(j - 1, 0) * W + i] - heights[Math.min(j + 1, H - 1) * W + i];
+          const cover2 = clamp2(0.19 * (Math.abs(nx) + Math.abs(ny)) / 19e-5 + h2 / 165e-6);
+          rgba[index * 4] = 128 + 125 * nx * W / (4 * hw);
+          rgba[index * 4 + 1] = 128 + 125 * ny * H / (4 * hh);
+          rgba[index * 4 + 2] = 255 * h2 / 167e-5;
+          rgba[index * 4 + 3] = 255 * cover2;
+          const steep = Math.hypot(nx * W / (4 * hw), ny * H / (4 * hh));
+          residue[index * 4] = 255 * salt[index];
+          residue[index * 4 + 1] = 255 * mist[index];
+          residue[index * 4 + 2] = 255 * cover2 * clamp2(steep * 1.52) * clamp2(1.15 - h2 / 94e-5);
+          residue[index * 4 + 3] = 255 * clamp2(steep);
+        }
+        function data(bytes, name) {
+          const map = new T2.DataTexture(new Uint8Array(bytes.buffer), W, H, T2.RGBAFormat);
+          map.name = name + (k < 0 ? " \u2022 driver" : " \u2022 passenger");
+          map.generateMipmaps = true;
+          map.minFilter = T2.LinearMipmapLinearFilter;
+          map.magFilter = T2.LinearFilter;
+          map.anisotropy = 4;
+          map.needsUpdate = true;
+          return map;
+        }
+        return [data(rgba, "Mirror \u2022 liquid profile"), data(residue, "Mirror \u2022 evaporation and contact"), seed];
+      });
+      seed = afterGlass;
       const surface = new T2.MeshStandardMaterial({
         map: old.map,
         color: old.color.clone(),
         roughness: 0.27,
         metalness: 0,
-        roughnessMap: data(rgba, "Mirror \u2022 liquid profile"),
-        metalnessMap: data(residue, "Mirror \u2022 evaporation and contact")
+        roughnessMap, metalnessMap
       });
       surface.name = "Cold coated side glass";
       surface.customProgramCacheKey = () => "wetMirrorGlass-v7-" + k + "-" + hw + "-" + hh;
@@ -55170,13 +55260,14 @@ vec4 wipeMarks(vec2 p){
       const rubber = finish(mat(1184532, 0.734), [0.118, 0.088, 0.062, 0.16]), black = mat(592137, 0.91), silver = finish(mat(9145224, 0.342, 0.64), [0.061, 0.012, 0.017, 0.127]), steel = finish(mat(3421236, 0.322, 0.53), [0.068, 0.022, 0.028, 0.157]), trim = finish(mat(1775896, 0.546), [0.122, 0.087, 0.078, 0.247], [0.94, 0.76, 0]), plastic = finish(mat(2237222, 0.62), [0.113, 0.13, 0.087, 0.19], [0.48, 0.5, 0]), cloth = mat(3157293, 0.89);
       const vinyl = finish(mat(2236704, 0.548, 0.02), [0.211, 0.245, 0.138, 0.275], [0.64, 0.55, 1], false, 0.186), cushion = finish(mat(2434086, 0.54, 0.016), [0.236, 0.237, 0.16, 0.28], [0.93, 1, 0.51]), soft = finish(mat(1841947, 0.626, 0.017), [0.184, 0.177, 0.146, 0.204], [0.6, 0.57, 0.72]), doorSkin = finish(mat(2302498, 0.52, 0.02), [0.246, 0.212, 0.109, 0.282], [1, 0.94, 1], false, 0.358), doorPull = finish(mat(2236961, 0.466, 0.015), [0.184, 0.175, 0.094, 0.237], [1, 0.97, 0], false, 0.38), knob = finish(mat(2302501, 0.447, 0.016), [0.16, 0.19, 0.107, 0.232], [0, 0, 0], true);
       function box(p, m, x, y, z, w2, h2, d, r = 2e-3, rx = 0, ry = 0, rz = 0) {
-        let geo = r > 0 ? new RoundedBoxGeometry(w2, h2, d, r > 0.01 ? 3 : 1, r) : new T.BoxGeometry(w2, h2, d);
+        const geo = staticAsset(["box",w2,h2,d,r].join("/"), () =>
+          r > 0 ? new RoundedBoxGeometry(w2,h2,d,r > .01 ? 3 : 1,r) : new T.BoxGeometry(w2,h2,d));
         let a = piece(p, geo, m, x, y, z);
         a.rotation.set(rx, ry, rz, "YXZ");
         return a;
       }
       function barrel(p, m, x, y, z, r, d, rx = PI / 2) {
-        let a = piece(p, new T.CylinderGeometry(r, r, d, 40), m, x, y, z);
+        let a = piece(p, staticAsset("barrel/"+r+"/"+d, () => new T.CylinderGeometry(r,r,d,40)), m, x, y, z);
         a.rotation.x = rx;
         return a;
       }
@@ -55350,7 +55441,25 @@ vec4 wipeMarks(vec2 p){
           g2.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
         }
       }
-      const rim = buildWheel(T, hub), moveHands = buildArms(T, c, {});
+      // Reuse the mesh buffers, but keep wear uniforms and steering pose per car.
+      const template = staticAsset("wheel", () => {
+        const model = buildWheel(T, new T.Group());
+        model.removeFromParent();
+        model.traverse(o => {
+          if (!o.isMesh) return;
+          retained.add(o.geometry);
+          for (const prop of Object.values(o.material)) if (prop?.isTexture) retained.add(prop);
+        });
+        return model;
+      });
+      const rim = template.clone(), wheelMaterials = new Map();
+      rim.traverse(o => {
+        if (!o.isMesh) return;
+        if (!wheelMaterials.has(o.material)) wheelMaterials.set(o.material, o.material.clone());
+        o.material = wheelMaterials.get(o.material);
+      });
+      hub.add(rim);
+      const moveHands = buildArms(T, c, {});
       const worn = /* @__PURE__ */ new Set();
       rim.traverse((o) => {
         if (!o.isMesh || !o.material.normalMap || worn.has(o.material)) return;
@@ -57678,7 +57787,7 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.68,str
     }
     let userYaw = 0, lookUp = 0, userRoll = 0, peek = false, offline = false;
     let inspectMirror = 0;
-    const renderer = new T.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true, powerPreference: "high-performance", alpha: true });
+    const renderer = driveRenderer ??= new T.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true, powerPreference: "high-performance", alpha: true });
     document.getElementById("stage").append(renderer.domElement);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = T.PCFShadowMap;
@@ -57748,6 +57857,7 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.68,str
     }
     const {width:w, height:h} = driveBufferSize();
     renderer.setSize(w, h, false);
+    if (launch?.progress) await launch.progress(3);
     const updateShadows = setupWorldShadows(T, renderer, world, lightUniforms), updateCar = buildInterior();
     const landscape = new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType, depthTexture: new T.DepthTexture(w, h) }), cockpit = new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType, samples: offline ? 4 : 0, resolveDepthBuffer: !handheld });
     const fx = new T.Scene(), eyeQuad = new T.OrthographicCamera(-1, 1, 1, -1, 0, 2);
@@ -61567,68 +61677,76 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
         lastShot = null;
         nextRear = null;
         dirty = true;
-      }, startCourse = function(fragment2, autoGo = true) {
+      }, startCourse = async function(fragment2, autoGo = true) {
+        if (switching) return;
         if (movie.blocked) return;
         if (mode === "ready" && raceHash === fragment2) {
           if (autoGo) { introGo(); readyGas = false; }
           return;
         }
+        switching = true;
+        const track = parseTrackHash(fragment2);
+        const def = track?.def, job = prepareRoute(def,buildRoute);
+        const overlay = document.createElement("div");
+        overlay.id = "stageLoad";
+        overlay.setAttribute("role","status");
+        overlay.innerHTML = '<div class="loadInner"><div class="loadHead"><b>−34°</b><span></span></div>'+
+          '<h1></h1><svg viewBox="0 0 320 106" aria-hidden="true"></svg>'+
+          '<div class="loadFoot"><span></span><b></b></div><progress max="5" value="1" aria-label="Loading"></progress></div>';
+        overlay.querySelector("h1").textContent = def?.name || "Severny Les";
+        const loop = track ? track.mode === "loop" : fragment2 === "#sprint";
+        overlay.querySelector(".loadHead span").textContent = (loop ? def ? "Loop" : "Sprint" : "Endless") +
+          (def ? "  ·  " + (def.route.length/1000).toFixed(2) + " km" : loop ? "  ·  2.50 km" : "  ·  ∞");
+        const svg = overlay.querySelector("svg");
+        if (def) svg.innerHTML = stageMap(def,320,106);
+
+        const progress = async step => {
+          overlay.querySelector("progress").value = step;
+          overlay.querySelector(".loadFoot span").textContent = ["","Preparing route","Building scenery","Preparing car","Rendering stage","Ready"][step];
+          overlay.querySelector(".loadFoot b").textContent = "0"+step+" / 05";
+          await nextPaint();
+        };
+        document.body.append(overlay);
         const arm = get("movie").getAttribute("aria-pressed") === "true";
-        try {
-          history.replaceState(null, "", fragment2);
-        } catch {
-          location.hash = fragment2;
-        }
-        const next = { fragment: fragment2, record: arm, hud: showHUD, autoGo };
+        const block = e => e.stopImmediatePropagation();
+        window.addEventListener("keydown",block,true);
         window.isReady = false;
         lifetime.abort();
         clearTimeout(renderTimer);
         clearTimeout(toastTimer);
-        audioDrive.dispose();
-        movie.dispose();
-        renderer.dispose();
-        renderer.forceContextLoss();
-        document.body.classList.remove("north", "home", "titleScene", "marathon", "drive", "clean", "impact");
-        for (const el of [...document.body.children]) if (el.localName !== "script" && el.id !== "pioneer-player") el.remove();
-        document.body.prepend(...initialDOM.map((el) => el.cloneNode(true)));
         try {
-          mountDrive(next);
-        } catch (error2) {
-          console.error("Course change", error2);
+          await progress(1);
+          await nextPaint();
+          if (job && !job.data) await Promise.race([job.ready,new Promise(done=>setTimeout(done,350))]);
+          try { history.replaceState(null,"",fragment2); } catch { location.hash = fragment2; }
+          audioDrive.dispose();
+          movie.dispose();
+          const previous = releaseCourse(renderer);
+          document.body.classList.remove("north","home","titleScene","marathon","drive","clean","impact");
+          for (const el of [...document.body.children])
+            if (el !== overlay && el.localName !== "script" && el.id !== "pioneer-player") el.remove();
+          document.body.prepend(...initialDOM.map(el=>el.cloneNode(true)));
+          await mountDrive({fragment:fragment2,record:arm,autoGo,hud:showHUD,progress,preview:svg});
+          await progress(5);
+          for (const material of previous) material.dispose();
+          overlay.classList.add("loaded");
+          overlay.addEventListener("transitionend",()=>overlay.remove(),{once:true});
+          setTimeout(()=>overlay.remove(),250);
+        } catch (error) {
+          console.error("Course change",error);
           location.reload();
+        } finally {
+          switching = false;
+          window.removeEventListener("keydown",block,true);
         }
       }, startRoute = function(wantEndless) {
-        if (mode !== "ready" || movie.blocked) return;
+        if (movie.blocked || switching) return;
         if (!customTrack && endless === wantEndless) {
           introGo();
           readyGas = false;
           return;
         }
-        const fragment2 = wantEndless ? "#rally=" + crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8, "0").toUpperCase() : "#sprint";
-        const arm = get("movie").getAttribute("aria-pressed") === "true";
-        try {
-          history.replaceState(null, "", fragment2);
-        } catch {
-          location.hash = fragment2;
-        }
-        const next = { fragment: fragment2, record: arm, hud: showHUD };
-        window.isReady = false;
-        lifetime.abort();
-        clearTimeout(renderTimer);
-        clearTimeout(toastTimer);
-        audioDrive.dispose();
-        movie.dispose();
-        renderer.dispose();
-        renderer.forceContextLoss();
-        document.body.classList.remove("north", "home", "titleScene", "marathon", "drive", "clean", "impact");
-        for (const el of [...document.body.children]) if (el.localName !== "script" && el.id !== "pioneer-player") el.remove();
-        document.body.prepend(...initialDOM.map((el) => el.cloneNode(true)));
-        try {
-          mountDrive(next);
-        } catch (error2) {
-          console.error("Course change", error2);
-          location.reload();
-        }
+        startCourse(wantEndless ? "#rally=" + crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8,"0").toUpperCase() : "#sprint");
       }, desktopSize = function(apply) {
         const actual = driveBufferSize(Math.max(50,desktopPercent - qualitySteps * 6));
         const clipped = lightPhone && visibleFrame.y > 0 && actual.width / actual.height >= designAspect;
@@ -63468,6 +63586,7 @@ if (handheld) {
        const choose=i=>{
          lastRace=i;focusId='trackPick-0';
          pickingMode=i===0?'endless':'loop';
+         for (const def of RALLY_TRACKS) prepareRoute(def,buildRoute);
          tools=false;redraw()
        };
        const launchSelected=id=>{
@@ -63585,7 +63704,20 @@ if (handheld) {
       lens();
       restart();
       try {
-        primeDrive();
+        if (launch?.progress) {
+          await launch.progress(4);
+          // The first mount prewarms the shared renderer. Only compile missing variants.
+          const pending = [];
+          try {
+            renderer.setRenderTarget(landscape);
+            pending.push(renderer.compileAsync(world, wc));
+            renderer.setRenderTarget(cockpit);
+            pending.push(renderer.compileAsync(room, cam));
+          } finally {
+            renderer.setRenderTarget(null);
+          }
+          await Promise.all(pending);
+        } else primeDrive();
       } catch (error2) {
         console.warn("\u041F\u0440\u043E\u043F\u0443\u0449\u0435\u043D\u0430 \u043F\u0440\u0435\u0434\u0432\u0430\u0440\u0438\u0442\u0435\u043B\u044C\u043D\u0430\u044F \u043E\u0442\u0440\u0438\u0441\u043E\u0432\u043A\u0430", error2);
       }
@@ -63607,12 +63739,14 @@ if (handheld) {
           if (mode === "run") pause();
         },
         () => mode,
-        () => powertrain.open || driverDesk?.open || desktopPad?.capturing || movie.blocked || !get("languageBackdrop").hidden || get("screenHelp").open || get("touchEditor")?.open || mode === "pause" && !get("keySheet").hidden,
+        () => switching || powertrain.open || driverDesk?.open || desktopPad?.capturing || movie.blocked || !get("languageBackdrop").hidden || get("screenHelp").open || get("touchEditor")?.open || mode === "pause" && !get("keySheet").hidden,
         audioDrive.toggle,
         screenSize
       );
       // Profile setup is available under Driver before racing.
       if (!driverDesk?.open) offerQualityTip();
+      // Detach the prior menu and overlay from the live race's launch options.
+      if (launch) launch.progress = launch.preview = null;
       window.isReady = true;
       requestAnimationFrame(animate);
     }

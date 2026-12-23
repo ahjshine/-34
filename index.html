@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru"><head>
 <meta charset="utf-8">
-<link rel="preload" as="script" href="index-4314028cf1.js"><link rel="icon" type="image/png" sizes="32x32" href="icon32.png">
+<link rel="preload" as="script" href="index-32e3b13f3f.js"><link rel="icon" type="image/png" sizes="32x32" href="icon32.png">
 <link rel="icon" type="image/png" sizes="64x64" href="icon64.png">
 <link rel="apple-touch-icon" type="image/png" sizes="180x180" href="icon180.png">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -2312,6 +2312,22 @@ body.winterGame #intro #driverLayer #driverWelcome .driverLinks button{min-heigh
     top:clamp(0px,calc(46dvh - 60vw),calc(100dvh - 120vw));
   }
 }
+
+#stageLoad{position:fixed;inset:0;z-index:2147483647;background:#080f0c;color:#f2f4f1;display:grid;place-items:center;font:600 clamp(13px,1.25vw,19px)/1.2 var(--sans);text-transform:uppercase;touch-action:none;transition:opacity .16s}
+#stageLoad.loaded{opacity:0;pointer-events:none}
+#stageLoad .loadInner{width:min(82vw,560px)}
+#stageLoad :is(.loadHead,.loadFoot){display:flex;align-items:center;justify-content:space-between}
+#stageLoad .loadHead{border-top:4px solid #adeaa5;padding-top:12px;color:#b9c0b4}
+#stageLoad .loadHead b{font:700 28px/1 var(--cond);color:#adeaa5}
+#stageLoad h1{font:700 clamp(28px,min(10vw,9dvh),66px)/1 var(--cond);margin:clamp(12px,4dvh,38px) 0;letter-spacing:-.02em}
+#stageLoad svg{display:block;width:100%;height:min(25dvh,180px);margin-bottom:clamp(12px,5dvh,42px)}
+#stageLoad .loadFoot b{font-variant-numeric:tabular-nums;color:#adeaa5}
+#stageLoad progress{display:block;appearance:none;border:none;border-radius:0;width:100%;height:6px;margin-top:10px;background:#666a63;accent-color:#adeaa5}
+#stageLoad progress::-webkit-progress-bar{background:#666a63}
+#stageLoad progress::-webkit-progress-value{background:#adeaa5}
+#stageLoad progress::-moz-progress-bar{background:#adeaa5}
+@media(prefers-reduced-motion:reduce){#stageLoad{transition:none}}
+@media(max-height:390px){#stageLoad svg{height:19dvh}#stageLoad h1{margin:10px 0}}
 </style></head>
 <body>
 <dialog class="menu" id="screenHelp" aria-labelledby="screenHeading">
@@ -2948,4 +2964,4 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
  -->
-<script src="index-4314028cf1.js" defer></script></body></html>
+<script src="index-32e3b13f3f.js" defer></script></body></html>
