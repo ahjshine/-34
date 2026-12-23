@@ -57729,7 +57729,7 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.68,str
     }
     const designAspect = 16 / 9;
     function driveBufferSize(percent = desktopPercent) {
-      const aspect = Math.max(1, innerWidth / Math.max(1,innerHeight));
+      const aspect = Math.max(5 / 6, innerWidth / Math.max(1,innerHeight));
       if (!handheld) {
         const size = desktopRenderSize(percent);
         if (innerWidth < innerHeight) size.height = size.width;
@@ -57737,8 +57737,9 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.68,str
       }
       const budget = phonePixels(percent);
       if (aspect >= designAspect) return { width:budget, height:budget * 9 / 16 };
-      // Keep landscape angular resolution around the horizon, without drawing hidden sides.
-      const width = Math.round(budget * Math.pow(aspect / designAspect, lightPhone ? .80 : .5));
+      // Match the 120vw portrait canvas while keeping the square view's pixel budget.
+      const width = Math.round(budget * Math.pow(Math.max(1, aspect) / designAspect, lightPhone ? .80 : .5)
+        * Math.sqrt(Math.min(1, aspect)));
       return {width, height:Math.round(width / aspect)};
     }
     const {width:w, height:h} = driveBufferSize();
@@ -57752,12 +57753,14 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.68,str
     u.sensorCrop = { value: new T.Vector2(1, 1) };
     u.rallyFlash = { value: 0 };
     u.eyelids = { value: 0 };
-    let outputRect = null;
+    let outputRect = null, portraitFit = 0, drivingView = true;
     function sizeDrive(width, height, recording = false) {
       height = Math.max(1, Math.round(height));
       const aspect = width / height;
       const wide = lightPhone && !recording && aspect >= designAspect && visibleFrame.y > 0;
       cam.aspect = wc.aspect = aspect;
+      // Gradually bring the windshield closer on tall phones. Leave landscape and exports alone.
+      portraitFit = handheld && !recording ? smoothEdge(0, .35, 1 - innerWidth / Math.max(1, innerHeight)) : 0;
       const lensScale = Math.min(1, designAspect / aspect);
       u.sensorCrop.value.set(aspect / designAspect * lensScale, lensScale);
       applyDriveProjection(activeFocal);
@@ -57802,16 +57805,18 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
       u.softEdge.value = blur;
       setDriveFocal(0, true);
     }
-    function setDriveFocal(kmh, force = false, accelG = 0) {
+    function setDriveFocal(kmh, force = false, accelG = 0, title = false) {
       const focal = window.pioneer.focus ? 79 : inspectMirror < 0 ? 45 : inspectMirror > 0 ? 62 : focalAtSpeed(previewKmh ?? kmh, accelG);
-      if (!force && Math.abs(activeFocal - focal) < 0.005) return;
+      const driving = !title && !inspectMirror && !window.pioneer.focus;
+      if (!force && driving === drivingView && Math.abs(activeFocal - focal) < 0.005) return;
+      drivingView = driving;
       activeFocal = focal;
       applyDriveProjection(focal);
     }
     function applyDriveProjection(focal) {
       const shape = u.actionLens.value, center = mix(0.98, 0.998 * 1.06 / Math.tan(1.06), shape);
-      // Keep horizontal FOV constant across orientation changes, including speed zoom.
-      cam.fov = wc.fov = 360 / PI * Math.atan(Math.tan(PI / 6) * (17.5 / focal) * 0.98 * (1 - 0.134 * shape) / center * designAspect / cam.aspect);
+      const framing = drivingView ? 1 + .55 * portraitFit : 1;
+      cam.fov = wc.fov = 360 / PI * Math.atan(Math.tan(PI / 6) * (17.5 / focal) * 0.98 * (1 - 0.134 * shape) / center * designAspect / cam.aspect / framing);
       cam.updateProjectionMatrix();
       wc.updateProjectionMatrix();
     }
@@ -57883,14 +57888,15 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
       const rpmBuzz = jitterScale * smoothEdge(5400, 6900, st.rpm ?? 0) * smoothEdge(6, 20, spd) * (0.00045 * sin(t * 53.7) + 0.00028 * cos(t * 41.3));
       const shiftProgress = st.shift ?? -1;
       const shiftKick = shiftProgress >= 0 && shiftProgress < 0.36 ? jitterScale * sin(PI * shiftProgress / 0.36) * smoothEdge(10, 26, spd) : 0;
+      const forwardFit = portraitFit * (customTrack ? .125 : .285);
       const fovPull = -0.048 * smoothEdge(19, 12.5, activeFocal);
       cam.position.set(
         driverAxisX + driverCamera.x * 0.01 + st.headX + 14e-4 * motion * sin(distance * 0.243) + microX + 0.205 * lean + hit * st.strikeSide,
         (customTrack?1.122:1.083) + driverCamera.y * 0.01 + rough + microY + rpmBuzz - 0.102 * lean * lean + hit * st.strikeUp,
-        (customTrack?-.07:.14) - driverCamera.forward * 0.01 + st.headZ + st.seatBack + fovPull - 0.016 * abs(st.look) + 0.016 * shiftKick + hit * 0.26 * st.strikePitch
+        (customTrack?-.07:.14) - driverCamera.forward * 0.01 - forwardFit + st.headZ + st.seatBack + fovPull - 0.016 * abs(st.look) + 0.016 * shiftKick + hit * 0.26 * st.strikePitch
       );
       cam.rotation.set(
-        (customTrack?-.065:-.139) + driverCamera.pitch * PI / 180 + lookUp + rough * 0.94 + microPitch + 0.008 * shiftKick + 0.22 * st.bodyPitch - 0.24 * st.roadPitch + hit * st.strikePitch,
+        (customTrack ? -.065 : -.139 + portraitFit * .04) + driverCamera.pitch * PI / 180 + lookUp + rough * 0.94 + microPitch + 0.008 * shiftKick + 0.22 * st.bodyPitch - 0.24 * st.roadPitch + hit * st.strikePitch,
         st.look + userYaw + hit * st.hitHeading + microX * 0.9,
         -0.24 * st.bodyRoll - 0.32 * st.roadRoll + rough * 0.61 + microRoll + userRoll - lean + hit * st.strikeRoll,
         "YXZ"
@@ -58019,10 +58025,10 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
       clipDrive(landscape, 0.08 + border, outputRect ? null : crop);
       const t = st.t;
       const priorG = (prior.az ?? 0) / 9.81, curG = (st.az ?? 0) / 9.81;
-      setDriveFocal(prior.lensKmh ?? prior.speed * 3.6, false, priorG);
+      setDriveFocal(prior.lensKmh ?? prior.speed * 3.6, false, priorG, !!prior.titleShot);
       cameraPose(prior);
       u.previous.value.multiplyMatrices(wc.projectionMatrix, wc.matrixWorldInverse);
-      setDriveFocal(st.lensKmh ?? st.speed * 3.6, false, curG);
+      setDriveFocal(st.lensKmh ?? st.speed * 3.6, false, curG, !!st.titleShot);
       cameraPose(st);
       if(customTrack){
         const a=rally.angle(st.s)-rally.angle(prior.s),c=Math.cos(a),sn=Math.sin(a);
