@@ -1,0 +1,13 @@
+* text=auto eol=lf
+*.html text eol=lf
+*.js text eol=lf
+*.md text eol=lf
+*.txt text eol=lf
+*.geojson text eol=lf
+*.png binary
+*.webp binary
+index-*.js linguist-generated=true
+classic-*.js linguist-generated=true
+iphone-44-*.js linguist-generated=true
+audio-pcm-*.js linguist-generated=true
+roads.geojson linguist-generated=true
