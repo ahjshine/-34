@@ -47393,23 +47393,36 @@ function mobileVisibility(scene, groups, casters) {
       float scatter=.24*verge*(1.-smoothstep(1.3,3.8,shoulder));
       vec3 lit=winterIncident(P,normalSnow,beamTransmission,scatter)*base;
       float openSnow=smoothstep(2.,21.,vGlade)*smoothstep(.4,5.,shoulder)*(1.-.88*forest);
-      lit+=base*vec3(.014,.020,.030)*openSnow*max(normalSnow.y,0.);
-      // Smooth ice in ruts only catches a lamp at grazing incidence.
+      // Wet sheen / black-ice specular reflections in ruts (Driveclub wet road feel).
       vec3 eye=normalize(cameraPosition-P);
-      float shine=0.;
+      float wetMask=${customTrack?"clamp(wetness*(.35+.65*pressure),0.,1.)*(1.-bank)":"clamp(.32+.68*pressure,0.,1.)*fade"};
+      float shine=0.,wetRibbon=0.;
       for(int i=0;i<6;i++) {
         vec3 l=lamps[i].xyz-P;
         float len2=max(dot(l,l),.01);
-        if(len2>=1250.)continue;
+        if(len2>=1350.)continue;
         vec3 h=normalize(eye+l*inversesqrt(len2));
         float angle=max(dot(normalSnow,h),0.);
-        shine+=pow(angle,62.)*min(1.,132./len2)*(1.-smoothstep(230.,1250.,len2));
+        float att=min(1.4,155./len2)*(1.-smoothstep(230.,1350.,len2));
+        shine+=pow(angle,68.)*att;
+        wetRibbon+=pow(angle,15.)*att;
       }
+      vec3 toCar=car-P;
+      float carDist2=max(dot(toCar,toCar),.25);
+      vec3 hCar=normalize(eye+toCar*inversesqrt(carDist2));
+      float hAng=max(dot(normalSnow,hCar),0.);
+      float carWet=pow(hAng,26.)*min(1.8,240./carDist2)*beamTransmission;
+      float fresnel=pow(1.-max(dot(eye,normalSnow),0.),3.6);
+      float wetBreak=smoothstep(-.32,.34,crust.b*.85+lumps.b*.55);
+      float puddle=wetMask*(.38+.62*wetBreak);
       float snowSparkle=(1.-step(.01,isTarmac))*(1.-step(.01,wetness))*step(.7,roadAlbedo.r);
       float micro=smoothstep(.32,.498,fine.a)*smoothstep(.10,.36,crust.b)*snowSparkle;
-      float specGain=mix(.042+.28*pressure,.55+.85*pressure,wetness)*(1.-bank*.7);
+      lit*=1.-.24*puddle;
+      lit+=base*vec3(.014,.020,.030)*openSnow*max(normalSnow.y,0.);
+      float specGain=mix(.06+.42*wetMask,.55+.85*pressure,wetness)*(1.-bank*.7);
       lit*=1.+specGain*shine+micro*.33;
-      ${trackRainLook?`// Broken sky reflections, with longer lamp highlights along wet wheel paths.
+      lit+=vec3(.78,.84,.92)*puddle*(.095*wetRibbon+.24*carWet)+vec3(.13,.17,.24)*puddle*fresnel*(.52+.48*skyGlow);
+      ${trackRainLook?`// Broken sky reflections along wet wheel paths on rainy stages.
       float water=wetness*(1.-bank)*smoothstep(-.29,.41,pressure*.31+.31*lumps.b+.12*crust.b+.055);
       float grazing=pow(1.-clamp(dot(eye,normalSnow),0.,1.),4.);
       float openSky=1.-smoothstep(.30,1.07,abs(eye.x)+.32*scuff.r+.09*crust.r);
@@ -49470,6 +49483,8 @@ function mobileVisibility(scene, groups, casters) {
     const trackGlassRate = trackDef ? (trackDef.glassRate ?? 1.0) : 1.0;
     const trackGlassSnow = trackDef ? (trackDef.glassSnow ?? 1) : 1;
     const trackRainLook = trackDef ? (trackDef.rainLook ?? 0.0) : 0.0;
+    const dcRain = !customTrack || trackRainLook > 0;
+    const dcRainStrength = customTrack ? trackRainLook : 1.0;
     const trackMuBase = trackDef ? (trackDef.muBase ?? 0.583) : 0.583;
     const trackIceDip = trackDef ? (trackDef.iceDip ?? 0.0) : 0.0;
     const trackDragBase = trackDef ? (trackDef.dragBase ?? 0.014) : 0.014;
@@ -53465,14 +53480,14 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
           r,
           side,
           dryAt: 6.56 + f * 0.55 + min(0.58, r * 30),
-          ice: pane ? 0 : 1,
+          ice: 0,
           vx: 0,
           vy: 0,
           phase,
-          spread: 0.66 + 0.67 * rand(),
+          spread: 0.72 + 0.65 * rand(),
           wander: rand() * PI * 2,
-          mobility: 0.68 + 0.7 * rand(),
-          bead: (pane ? 1 : 0.79) * min(58e-4, r * (0.27 + 0.12 * rand()))
+          mobility: 0.95 + 0.85 * rand(),
+          bead: (pane ? 1.15 : 0.95) * min(72e-4, r * (0.34 + 0.14 * rand()))
         });
       }
       function scatter(t, side, amount) {
@@ -53609,7 +53624,7 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
         }
       };
     }
-    const strokeTime = trackRainLook ? 1.12-.29*trackRainLook : 1.46;
+    const strokeTime = !customTrack ? 0.86 : (trackRainLook ? 1.12-.29*trackRainLook : 1.46);
     const paneTilt = 0.718, paneZ = 0.016, bladeRest = -0.4, bladeCant = 0.401;
     const bladeAlong = 0.284;
     const blades = [
@@ -53620,7 +53635,7 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
       return { ...spec, halfBlade, rMin, rMax };
     });
     const sweepAngle = blades.map((b) => b.sweep);
-    const glassDropLimit = 2048, glassTrailLimit = 6144;
+    const glassDropLimit = 3072, glassTrailLimit = 6144;
     let glassSolver = null;
     function resetGlass() {
       glassSolver?.reset();
@@ -53700,9 +53715,9 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
         p.seed = rand();
         p.phase = rand() * 2 * PI;
         p.vx = p.vy = 0;
-        p.bias = (rand() - 0.5) * 0.37;
-        p.ice = snow2 * (1 - smooth((age - 0.035) / p.freeze));
-        if (x > -0.235 && x < 0.59 && y < 0.466) dirty += r * r * 374;
+        p.bias = (rand() - 0.5) * (dcRain ? 0.42 : 0.37);
+        p.ice = dcRain ? 0 : snow2 * (1 - smooth((age - 0.035) / p.freeze));
+        if (x > -0.235 && x < 0.59 && y < 0.466) dirty += r * r * (dcRain ? 430 : 374);
       }
       function reset() {
         seed = 285193;
@@ -53710,18 +53725,24 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
         state.strokeIndex = 0;
         state.start = state.previous = -Infinity;
         state.count = state.threads = 0;
-        state.left = state.right = 0.18;
+        state.left = state.right = dcRain ? 0.36 : 0.18;
         collected[0] = collected[1] = 0;
         rubber.reset();
         snow.reset();
-        if(trackRainLook){
+        if(!customTrack){
+          state.left=state.right=0.36;
+          for(let j=0;j<780;j++){
+            const x=-.474+1.585*rand(),y=.017+.5*rand();
+            strike(0,x,y,125e-5+560e-5*rand()**2.6,0,.02+2.4*rand());
+          }
+        } else if(trackRainLook){
           state.left=state.right=.34+.49*trackRainLook;
           for(let j=0;j<450+775*trackRainLook;j++){
             const x=-.474+1.585*rand(),y=.017+.5*rand();
-            strike(0,x,y,.0009+.0048*rand()**2.8,0,.04+2.4*rand());
+            strike(0,x,y,.0011+.0052*rand()**2.5,0,.04+2.4*rand());
           }
           dirty=0;
-        } else if(!customTrack||trackGlassRate>0) for (let j = 0; j < 364; j++) strike(
+        } else if(trackGlassRate>0) for (let j = 0; j < 364; j++) strike(
           0,
           -0.474 + 1.585 * rand(),
           0.017 + rand() * 0.5,
@@ -53745,11 +53766,11 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
       }
       function splash(t, left) {
         const u2 = rand() ** 1.41, x = left ? -0.436 + 0.462 * u2 : 0.971 - 0.495 * u2;
-        const y = 0.012 + 0.466 * rand() ** 1.38, radius = 94e-5 + 432e-5 * rand() ** 2.5;
-        strike(t, x, y, radius, trackRainLook?0:0.71 + 0.29 * rand());
-        if (radius > 38e-4) for (let z = 0; z < 3; z++) {
-          const a = rand() * 2 * PI, r = radius * (1.55 + 2.6 * rand());
-          strike(t, x + r * cos(a), y + r * sin(a), 68e-5 + rand() * 12e-4, trackRainLook?0:0.91);
+        const y = 0.012 + 0.466 * rand() ** 1.38, radius = dcRain ? 140e-5 + 560e-5 * rand() ** 2.2 : 94e-5 + 432e-5 * rand() ** 2.5;
+        strike(t, x, y, radius, dcRain?0:0.71 + 0.29 * rand());
+        if (radius > 38e-4) for (let z = 0; z < (dcRain?4:3); z++) {
+          const a = rand() * 2 * PI, r = radius * ((dcRain?1.45:1.55) + (dcRain?2.4:2.6) * rand());
+          strike(t, x + r * cos(a), y + r * sin(a), (dcRain?85e-5+rand()*14e-4:68e-5+rand()*12e-4), dcRain?0:0.91);
         }
       }
       function reversal(t) {
@@ -53789,31 +53810,36 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
       }
       function advance(st, dt) {
         const t = st.t, speed = max(0, st.speed), left = sat(st.sprayL), right = sat(st.sprayR);
-        const v = min(1.48, speed / 21.5), pressure = v * v;
-        const cross = -0.91 * sin(st.beta) + 0.026 * sin(4 * t);
+        const v = dcRain ? min(1.85, speed / 19.0) : min(1.48, speed / 21.5), pressure = v * v;
+        const cross = -0.91 * sin(st.beta) + (dcRain ? 0.042 * sin(4.3 * t) : 0.026 * sin(4 * t));
         const shower=1+.12*sin(1.64*t)+.083*sin(.43*t+.78)+.042*sin(7.33*t);
-        const air = trackRainLook ? (255+665*v)*shower*trackRainLook : (10+131*v)*trackGlassRate;
+        const air = !customTrack ? (95+340*v)*shower : (trackRainLook ? (255+665*v)*shower*trackRainLook : (10+131*v)*trackGlassRate);
         airCarry += air * dt;
         while (airCarry >= 1) {
           airCarry--;
-          strike(t, -0.474 + 1.585 * rand(), 0.017 + rand() * 0.5, (trackRainLook > 0 ? 93e-5 + 480e-5 * rand() ** 2.75 : 74e-5 + 333e-5 * rand() ** 3.25), trackRainLook > 0 ? 0 : 0.25 + 0.71 * rand());
+          strike(t, -0.474 + 1.585 * rand(), 0.017 + rand() * 0.5, (dcRain ? 115e-5 + 540e-5 * rand() ** 2.45 : 74e-5 + 333e-5 * rand() ** 3.25), dcRain ? 0 : 0.25 + 0.71 * rand());
         }
         const reachL = left * sqrt(left), reachR = right * sqrt(right), spray = reachL + reachR;
         if (trackGlassSnow) snow.impact(st);
-        if(!customTrack||trackRainLook||trackGlassSnow) sprayCarry += dt * 490 * min(1.32, spray);
+        if(dcRain||trackGlassSnow) sprayCarry += dt * (dcRain ? 620 * min(1.45, spray) : 490 * min(1.32, spray));
         while (sprayCarry >= 1) {
           sprayCarry--;
           splash(t, rand() * spray < reachL);
         }
-        const base = trackRainLook ? .32+.46*trackRainLook+.074*v : .18+.104*v;
-        state.left = sat(state.left + dt * ((base - state.left) * 0.22 + left * (1 - state.left) * 2.65));
-        state.right = sat(state.right + dt * ((base - state.right) * 0.22 + right * (1 - state.right) * 2.65));
-        if(trackRainLook && !st.titleShot){
+        const base = !customTrack ? 0.36+0.26*v : (trackRainLook ? .32+.46*trackRainLook+.074*v : .18+.104*v);
+        const wetRate = dcRain ? 0.28 : 0.22, wetGain = dcRain ? 3.1 : 2.65;
+        state.left = sat(state.left + dt * ((base - state.left) * wetRate + left * (1 - state.left) * wetGain));
+        state.right = sat(state.right + dt * ((base - state.right) * wetRate + right * (1 - state.right) * wetGain));
+        if(!customTrack && speed > 1.8 && !st.titleShot){
+          driving += dt * (0.62 + 0.85 * v);
+          const due = Number.isFinite(snow.nextWipe) ? t >= snow.nextWipe : driving >= 3.2 || dirty >= 0.52;
+          if (t - state.start > 1.65 && due) wipe(t);
+        }else if(trackRainLook && !st.titleShot){
           // Intermittent on the gravel stage, almost continuous in Welsh rain.
           const interval=strokeTime+.13+2.65*(1-trackRainLook)**1.5+.31*(1-sat(v));
           const since=Number.isFinite(state.start)?t-state.start:t;
           if(since>=interval || (since>=strokeTime+.08 && dirty>1.85))wipe(t);
-        }else if (speed > 2.4 && !st.titleShot && (!customTrack||trackGlassRate>0)) {
+        }else if (speed > 2.4 && !st.titleShot && trackGlassRate>0) {
           driving += dt * (0.4 + 0.6 * v);
           const due = Number.isFinite(snow.nextWipe) ? t >= snow.nextWipe : driving >= 6.8 || dirty >= 0.86;
           if (t - state.start > 2.4 && due) wipe(t);
@@ -53847,17 +53873,17 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
         for (let i = 0; i < state.count; i++) {
           const p = drops[i], age = t - p.start;
           if (age > 4.8) continue;
-          p.ice = age - 0.035 >= p.freeze ? 0 : p.snow * (1 - smooth((age - 0.035) / p.freeze));
+          p.ice = dcRain ? 0 : (age - 0.035 >= p.freeze ? 0 : p.snow * (1 - smooth((age - 0.035) / p.freeze)));
           const liquid = 1 - p.ice;
-          if (p.r > 162e-5 || p.vy > 5e-5 || p.vy < -5e-5) {
-            const mobile = smooth((p.r - 162e-5) / 252e-5);
+          const mobile = dcRain ? smooth((p.r - 175e-5) / 240e-5) : smooth((p.r - 162e-5) / 252e-5);
+          if (mobile > 0 || p.vy > 5e-5 || p.vy < -5e-5) {
             const force = mobile * pressure * p.gain * smooth((liquid - 0.36) / 0.64);
-            const drag = 0.93 + 0.226 * sin(13 * t + p.phase) + 0.173 * sin(128 * p.y + 5 * p.phase);
-            const pin = 0.65 * smooth((sin(p.phase + 7 * t + 38 * p.x) - 0.695) * 3.3);
+            const drag = dcRain ? (0.94 + 0.28 * sin(17 * t + p.phase) + 0.22 * sin(142 * p.y + 5 * p.phase)) : (0.93 + 0.226 * sin(13 * t + p.phase) + 0.173 * sin(128 * p.y + 5 * p.phase));
+            const pin = dcRain ? (0.56 * smooth((sin(p.phase + 8.5 * t + 41 * p.x) - 0.64) * 3.1)) : (0.65 * smooth((sin(p.phase + 7 * t + 38 * p.x) - 0.695) * 3.3));
             const rainPush = trackRainLook ? 1.1+.45*sat(v) : 1;
-            const up = max(0, 0.24 * rainPush * force * drag * (1 - pin) - 0.012) - 0.025 * mobile * liquid * max(0, 1 - v * 2);
-            const radialBias = trackRainLook ? 1.35+.78*sat(v) : 0.61;
-            const lateral = up * (radialBias * (p.x - 0.271) + cross + p.bias + 0.194 * sin(109 * p.y + p.phase) + 0.122 * sin(t * 18 + p.phase));
+            const up = dcRain ? (max(0, 0.34 * rainPush * force * drag * (1 - pin) - 0.008) - 0.042 * mobile * max(0, 1 - v * 2.4)) : (max(0, 0.24 * force * drag * (1 - pin) - 0.012) - 0.025 * mobile * liquid * max(0, 1 - v * 2));
+            const radialBias = trackRainLook ? 1.35+.78*sat(v) : (dcRain ? 0.92 : 0.61);
+            const lateral = dcRain ? (up * (radialBias * (p.x - 0.271) + cross * 1.15 + p.bias + 0.26 * sin(118 * p.y + p.phase) + 0.16 * sin(t * 21 + p.phase))) : (up * (radialBias * (p.x - 0.271) + cross + p.bias + 0.194 * sin(109 * p.y + p.phase) + 0.122 * sin(t * 18 + p.phase)));
             p.vx += (lateral - p.vx) * ax;
             p.vy += (up - p.vy) * ay;
             p.x += dt * p.vx;
@@ -54443,12 +54469,12 @@ float rubberWet(float side,float radius,float contact,float cycle,vec2 span) {
       }
       float ice=meta.z;
       float edge=sin(seed+4.7*p.x+2.3*p.y)*sin(seed+5.7*p.y-2.9*p.x);
-      p.x*=1.-.155*p.y;
+      p.x*=1.-.18*p.y;
       float grit=sin(13.*p.x+seed)*cos(p.y*10.+seed);
-      float rim=dot(p,p)+(.062+.243*ice)*edge+.141*ice*grit;
+      float rim=dot(p,p)+(.042+.20*ice)*edge+.10*ice*grit;
       float dome=max(0.,1.-rim);
-      float cover=meta.y*(1.-smoothstep(.69,1.,rim));
-      gl_FragColor=vec4(sqrt(dome)*cover*min(.94,185.*size),
+      float cover=meta.y*(1.-smoothstep(.76,1.,rim));
+      gl_FragColor=vec4(pow(dome,.42)*cover*min(.98,215.*size),
                       cover*(1.-.62*ice),cover*ice*(.82+.18*grit),0.);
     }`
       });
@@ -56387,7 +56413,7 @@ uniform vec3 slushTint;
 uniform float slushOn;
 uniform vec4 glows[6];
 uniform mat4 previous,localBeam;
-uniform float roadShutter, rainLook;
+uniform float roadShutter, rainLook, speedKmh, accelG, rainPhase;
 uniform vec3 eyePos;
 varying vec2 v;
 ${paneLightGLSL}
@@ -56410,6 +56436,43 @@ vec3 glassGrain(vec2 p,float frequency,float density){
  float aa=max(.12,fwidth(r)*.38);
  float m=(1.-smoothstep(1.-aa,1.+aa,r))*smoothstep(1.-density,1.02,h);
  return vec3(a*4.,1.)*m;
+}
+// Driveclub-style side-window rain: fixed flow axes per layer (zero rotation wobble,
+// zero fwidth() branching seams, monotonic rainPhase scroll so drops never reverse).
+vec3 sideDropLayer(vec2 glass,float phase,vec2 flowDir,float freqX,float freqY,float density,float streak,float seed){
+ vec2 perpDir=vec2(-flowDir.y,flowDir.x);
+ float u=dot(glass,flowDir)-phase;
+ float v=dot(glass,perpDir);
+ float cellStretch=mix(1.,3.1,streak);
+ vec2 q=vec2(u*freqX/cellStretch,v*freqY);
+ vec2 id=floor(q);
+ vec2 f=fract(q)-.5;
+ float h=random2(id+seed);
+ float presence=smoothstep(1.-density,1.02,h);
+ f.x+=(random2(id+seed+3.1)-.5)*.26;
+ f.y+=(random2(id+seed+8.7)-.5)*.28;
+ float rad=mix(.12,.22,h);
+ float taper=1.+.65*streak*clamp(-f.x*2.6,0.,1.);
+ float ex=f.x/(rad*mix(1.,1.45,streak));
+ float ey=f.y*taper/rad;
+ float d2=ex*ex+ey*ey;
+ float m=presence*(1.-smoothstep(.55,1.0,d2));
+ vec2 glassN=flowDir*ex+perpDir*ey;
+ return vec3(glassN*m*1.25,m);
+}
+vec3 sideWindowRain(vec2 glass,float phase,float downPhase,float speedN,float wet){
+ float density=clamp(.16+.30*wet,0.,.48);
+ float windOn=smoothstep(.08,.48,speedN);
+ vec2 downDir=vec2(0.,-1.);
+ vec2 windDir=normalize(vec2(-.96,.24));
+ vec3 clinging=sideDropLayer(glass,0.,downDir,92.,92.,density*.68,0.,141.7);
+ vec3 fine=sideDropLayer(glass,0.,downDir,138.,138.,density*.72,0.,11.3);
+ vec3 gravity=sideDropLayer(glass,downPhase*.22,downDir,58.,60.,density*.42*(1.-.65*windOn),.28,37.9);
+ vec3 windMid=sideDropLayer(glass,phase*.58,windDir,54.,62.,density*.58*windOn,.72,73.1);
+ vec3 windFast=sideDropLayer(glass,phase*1.12,windDir,42.,52.,density*.46*smoothstep(.16,.62,speedN),.95,193.3);
+ vec2 nrm=clinging.xy*.72+fine.xy*.55+gravity.xy*.82+windMid.xy*.90+windFast.xy*.95;
+ float mask=clamp(max(max(clinging.z,fine.z),max(gravity.z,max(windMid.z,windFast.z))),0.,1.);
+ return vec3(nrm,mask);
 }
 void main(){
  vec2 uv=v,screen=v-.5;
@@ -56455,18 +56518,23 @@ void main(){
      float hy=texture2D(film,local-vec2(0.,eps.y)).r-texture2D(film,local+vec2(0.,eps.y)).r;
      slope=vec2(hx,hy);
      marks=wipeMarks(glass);
-     float frost=max(smoothstep(.382,.503,glass.y+.027*(grad-.5)),max(
+     ${dcRain?`float frost=max(smoothstep(.425,.518,glass.y+.027*(grad-.5)),max(
+       1.-smoothstep(-.465,-.375,glass.x),smoothstep(.905,1.105,glass.x)));
+     frost*=1.-marks.w*.82; ${customTrack?'frost*=.08;':''}
+     grit=frost*(.065+.48*valueNoise(glass*263.)*grad);
+     drops=glassGrain(glass,148.,.035+.34*frost);`:`float frost=max(smoothstep(.382,.503,glass.y+.027*(grad-.5)),max(
        1.-smoothstep(-.46,-.337,glass.x),smoothstep(.866,1.099,glass.x)));
      frost*=1.-marks.w*.76; ${customTrack && trackDef.id!=='turini'?'frost*=.08;':''}
      grit=frost*(.093+.706*valueNoise(glass*263.)*grad);
-     drops=glassGrain(glass,155.,.022+.37*frost);
+     drops=glassGrain(glass,155.,.022+.37*frost);`}
      ${trackRainLook?`// Only the unswept perimeter keeps a dense layer of fine beads.
      float fringe=(1.-marks.w)*(.44+.56*smoothstep(.14,.39,abs(glass.y-.28)*1.7));
      drops+=glassGrain(glass,106.,(.025+.33*fringe)*rainLook);
      `:""}
    }else{
      float wet=dir.x<0.?sideWet.x:sideWet.y;
-     drops=glassGrain(glass,46.,.019+.106*wet)+glassGrain(glass,137.,.056+.212*wet);
+     ${dcRain?`float spdN=clamp(speedKmh/135.,0.,1.35);
+     drops=sideWindowRain(glass,rainPhase,tick,spdN,wet*${dcRainStrength.toFixed(3)});`:`drops=glassGrain(glass,46.,.019+.106*wet)+glassGrain(glass,137.,.056+.212*wet);`}
    }
    vec4 slush=vec4(0.);
    vec2 flow=vec2(0.);
@@ -56486,64 +56554,86 @@ void main(){
      }
    }
    vec2 ripple=vec2(grad-.4,grad-.65);
-   vec2 bent=slope*vec2(.018,.029)*(1.-state.b*.72)
-        +flow*vec2(.023,.037)*(1.-slush.b*.73);
-   vec2 refracted=uv+(1.-peek)*(.0055*drops.xy+.0013*grit*ripple+
-                     bent+(.0012*marks.x+.0036*marks.y+.0042*marks.z)*ripple);
+   vec2 bent=slope*vec2(.032,.048)*(1.-state.b*.65)
+        +flow*vec2(.026,.041)*(1.-slush.b*.70);
+   vec2 refracted=uv+(1.-peek)*(.0088*drops.xy+.0013*grit*ripple+
+                     bent+(.0014*marks.x+.0038*marks.y+.0046*marks.z)*ripple);
 
    float z=texture2D(depth,readUV(uv)).r;
    vec4 src=previous*vec4(uv*2.-1.,z*2.-1.,1.);
-   // Preserve the sight line while giving fast, close scenery a longer exposure.
+   // Driveclub-style velocity motion blur: tack-sharp center sightline, silky peripheral streaks.
+   float spdN=clamp(speedKmh/135.,0.,1.35);
    vec2 dv=src.xy/max(src.w,.0001)*.5+.5-uv;
-   vec2 radial=(uv-.5)*vec2(2.,1.35);
-   float edge=smoothstep(.16,.88,length(radial));
-   ${customTrack?`edge=smoothstep(.23,.90,length((v-vec2(.50,.55))*vec2(2.11,1.51)));`:""}
-   float travel=length(dv);
-   float shutter=roadShutter*mix(.08,${customTrack?"2.48":"2.05"},edge);
-   float span=min(travel*shutter,mix(.0015,.058,edge)*min(1.45,roadShutter));
+   vec2 radial=(uv-.5)*vec2(2.,1.38);
+   float radLen=length(radial);
+   float edge=smoothstep(.08,.76,radLen);
+   ${customTrack?`edge=smoothstep(.16,.84,length((v-vec2(.50,.55))*vec2(2.11,1.51)));`:""}
+   vec2 zoomDir=radLen>.001?(uv-.5)/radLen:vec2(0.);
+   vec2 blurVec=dv+zoomDir*(.012*spdN*spdN*edge*max(0.,roadShutter));
+   float travel=length(blurVec);
+   float shutter=roadShutter*mix(.14,${customTrack?"2.25":"1.95"},edge);
+   float span=min(travel*shutter,mix(.004,.056,edge)*min(1.35,roadShutter));
    vec3 smear=sceneRead(tex,refracted).rgb;
    if(span>.00035 && src.w>.0001){
-     vec2 stepUV=dv*(span/max(travel,.00001))*(1./12.);
+     vec2 stepUV=blurVec*(span/max(travel,.00001))*(1./6.);
      float jitter=random2((gl_FragCoord.xy+vec2(0.,directFinish*noiseOrigin))+tick*213.)-.5;
-     // Six symmetric radial pairs + crisp center tap for silky peripheral streaking.
-     vec3 sum=smear*1.8;
-     float normW=1.8;
+     // Six symmetric pairs + crisp center tap (13 taps total) for silky streaks.
+     vec3 sum=smear*1.5;
      for(int i=1;i<=6;i++){
-       float weight=1.08-.09*float(i);
-       vec2 offset=stepUV*(float(i)+jitter*.58);
+       float weight=1.12-.13*float(i);
+       vec2 offset=stepUV*(float(i)+jitter*.72);
        sum+=weight*(sceneRead(tex,clamp(refracted+offset,vec2(.0002),vec2(.9998))).rgb+
                     sceneRead(tex,clamp(refracted-offset,vec2(.0002),vec2(.9998))).rgb);
-       normW+=2.*weight;
      }
-     smear=mix(smear,sum/normW,smoothstep(.00035,.0010,span));
+     smear=mix(smear,sum/9.48,smoothstep(.00035,.0012,span));
+   }
+   // Subtle speed-coupled lateral chromatic fringe near far edges.
+   float sFringe=spdN*spdN*edge*edge*.0028*min(1.,roadShutter);
+   if(sFringe>.0002){
+     vec2 fOff=zoomDir*sFringe;
+     smear.r=sceneRead(tex,clamp(refracted+fOff,vec2(.0002),vec2(.9998))).r*.38+smear.r*.62;
+     smear.b=sceneRead(tex,clamp(refracted-fOff,vec2(.0002),vec2(.9998))).b*.38+smear.b*.62;
    }
    outside=overBody(smear,refracted);
 
-   float streak=clamp(drops.z*.71-drops.y*.68,.0,1.3);
-   float rim=clamp(length(slope)*1.81,0.,1.);
-   float wetSpark=max(0.,-.89*slope.y+.28*slope.x);
-   float filmGlint=wetSpark*(.42+.52*rainLook)+state.b*(.076+.06*rainLook)+.032*state.a+.052*marks.y+.043*marks.x;
-${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.58,streak+filmGlint,grit);
+   float streak=windshield?clamp(drops.z*.85-drops.y*.72,.0,1.45):0.;
+   float rim=clamp(length(slope)*2.15,0.,1.);
+   float wetSpark=max(0.,-.90*slope.y+.30*slope.x);
+   float filmGlint=wetSpark*(.58+.52*rainLook)+state.b*(.085+.06*rainLook)+.048*state.a+.058*marks.y+.046*marks.x;
+${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.68,streak+filmGlint,grit);
    float luma=dot(through,vec3(.24,.65,.11));
-   outside=through+(1.-peek)*((vec3(luma*.97)-through)*grit+vec3(luma)*(1.36*grit+streak*1.72)-through*.28*max(0.,drops.y));
-` : `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.58,streak+filmGlint,grit,windshield);
-   // Direct flares belong to the lens. Avoid imprinting their disappearance
-   // onto all the droplets at the cabin header. Retain the road's hue.
+   outside=through+(1.-peek)*((vec3(luma*.97)-through)*grit+vec3(luma)*(1.32*grit+streak*1.92)-through*.32*max(0.,drops.y));
+` : `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.68,streak+filmGlint,grit,windshield);
    vec3 scattered=windshield?outside:through;
    float luma=dot(scattered,vec3(.24,.65,.11));
    vec3 glassColor=windshield?mix(vec3(luma),scattered,.7):vec3(luma);
-   outside=through+(1.-peek)*((vec3(luma*.97)-scattered)*grit+glassColor*(1.36*grit+streak*1.72)-scattered*.28*max(0.,drops.y));
-`}   if(windshield&&peek<.5){
-     // The tiny image inside a bead samples the actual scene. No constant
-     // white sprites or light source attached to the camera.
-     vec3 nearRoad=sceneRead(tex,clamp(vec2(uv.x+.037*slope.x,.45+.074*slope.y),vec2(.002),vec2(.998))).rgb;
+   outside=through+(1.-peek)*((vec3(luma*.97)-scattered)*grit+glassColor*(1.32*grit+streak*1.92)-scattered*.32*max(0.,drops.y));
+`}
+   ${dcRain?`if(!windshield&&peek<.5){
+     // Transparent refractive side-glass droplet optics matching the windshield beads.
+     float sideNLen=length(drops.xy);
+     float sideRim=smoothstep(.42,1.12,sideNLen)*drops.z;
+     float sideSpec=max(0.,-.82*drops.y+.24*drops.x)*drops.z;
+     vec3 sideRefract=overBody(sceneRead(tex,clamp(uv+drops.xy*.014,vec2(.002),vec2(.998))).rgb,uv);
+     vec3 sideSky=sceneRead(tex,clamp(vec2(uv.x-drops.x*.018,min(.996,uv.y+.06-drops.y*.022)),vec2(.002),vec2(.998))).rgb;
+     outside=mix(outside,sideRefract,drops.z*.72);
+     outside*=1.-.36*sideRim-.11*drops.z;
+     outside+=min(sideSky,vec3(1.5))*(.24*sideSpec+.06*sideRim);
+     outside+=vec3(.55,.64,.76)*pow(clamp(sideRim,0.,1.),1.8)*.09;
+   }`:""}
+   if(windshield&&peek<.5){
+     // Crisp Driveclub liquid water bead optics: dark capillary rim + refracted sky/road glint.
+     vec3 nearRoad=sceneRead(tex,clamp(vec2(uv.x+.046*slope.x,.46+.085*slope.y),vec2(.002),vec2(.998))).rgb;
+     vec3 skyCatch=sceneRead(tex,clamp(vec2(uv.x-.032*slope.x,.72-.065*slope.y),vec2(.002),vec2(.998))).rgb;
      vec3 behind=overBody(sceneRead(tex,uv).rgb,uv);
      vec2 softUV=clamp(uv+.007*ripple,vec2(.002),vec2(.998));
      vec3 softened=overBody(sceneRead(tex,softUV).rgb,softUV);
-     float smearFilm=clamp(.142*marks.x+.156*marks.y+.126*marks.z,0.,.32);
+     float smearFilm=clamp(.12*marks.x+.135*marks.y+.11*marks.z,0.,.28);
      outside=mix(outside,softened,smearFilm);
-     outside*=1.-.071*state.a-.31*rim-.155*max(.0,slope.y)-.07*state.g;
-     outside+=min(nearRoad,vec3(1.6))*(.245*wetSpark+.037*state.a+.036*marks.y+.016*marks.x);
+     outside*=1.-.10*state.a-.46*rim-.19*max(.0,slope.y)-.08*state.g;
+     vec3 beadLight=mix(nearRoad,skyCatch,.42);
+     outside+=min(beadLight,vec3(1.85))*(.38*wetSpark+.062*state.a+.042*marks.y+.020*marks.x);
+     outside+=vec3(.55,.64,.76)*pow(rim,1.6)*(.09+.14*wetSpark);
      ${trackRainLook?`vec3 reflectedSky=sceneRead(tex,clamp(vec2(uv.x-slope.x*.032,.694+.062*slope.y),vec2(.005),vec2(.995))).rgb;
      float beadRim=clamp(rim*.8+.42*state.g,0.,1.);
      outside*=1.-.26*beadRim-.21*max(slope.y,0.);
@@ -56551,9 +56641,9 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.58,str
           (1.19*wetSpark+.21*state.a+.34*pow(max(0.,drops.z-drops.y*.5),2.));
      outside+=vec3(.19,.212,.23)*pow(clamp(wetSpark*1.52,0.,1.),3.);
      `:""}
-     outside+=behind*(.063*marks.x+.14*marks.y+.125*marks.z);
+     outside+=behind*(.055*marks.x+.13*marks.y+.115*marks.z);
      vec3 frostColor=min(vec3(1.65),mix(softened,nearRoad,.44)*vec3(.95,.986,1.02));
-     outside=mix(outside,frostColor,state.b*.52);
+     outside=mix(outside,frostColor,state.b*.34);
      ${phoneLayout ? "" : "outside+=wetLight(wp,dir,slope,drops,state,marks.y+marks.x,grit);"}
    }
    if(dot(slush,vec4(1.))>.001){
@@ -56596,7 +56686,8 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.58,str
  rgb=max(vec3(.0),rgb);
  rgb=mix(rgb*.76,rgb,interior.a);
  rgb=(rgb*(1.73*rgb+.21))/(rgb*(1.87*rgb+.925)+.147);
- rgb*=(1.-.49*rd)*(1.-actionLens*.39*r2*r2);
+ float speedVig=clamp(speedKmh/145.,0.,1.2);
+ rgb*=(1.-(.49+.14*speedVig)*rd)*(1.-actionLens*.39*r2*r2);
  if(rallyFlash>0.){
    float glow=rallyFlash*(.11+.89*smoothstep(.018,.40,dot(screen,screen)));
    rgb*=vec3(1.,1.-.24*glow,1.-.27*glow);
@@ -56721,15 +56812,44 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.58,str
     // Pick a periodic image of a fixed flake. The camera only chooses
     // which cell to draw. It never advances the flake inside that cell.
     if(precipMode.x<.01||fract(seed.x*19.37+seed.z*41.1)>precipMode.x){gl_Position=vec4(3.,3.,1.,1.);return;}
-    float fall=(.62+.72*fract(71.11*z))*precipMode.y;
+    ${dcRain?`// Driveclub storm rain: fast, wind-slanted 3D streaks rushing past the glass.
+    float fall=7.8+5.6*fract(71.11*z);
+    float gust=1.65+.55*sin(time*.7+y*3.2)+.65*sin(time*1.3+x*4.7);
+    bool nearFlake=kind>2.5;
+    vec3 cell=nearFlake?vec3(13.,10.,15.):vec3(28.,14.,38.);
+    q=vec3(x*cell.x+time*gust,y*cell.y-time*fall,cell.z*z);
+    q.x+=cell.x*floor((car.x-q.x+.5*cell.x)/cell.x);
+    q.z+=cell.z*floor((car.z-q.z+(nearFlake?4.5:10.))/cell.z);
+    float ground=snowBase(q.xz);
+    q.y=ground+mod(q.y-ground,cell.y);
+    vec3 drift=vec3(gust,-fall,0.)-carVelocity;
+    vec2 flow=-drift.xz/max(.01,length(drift.xz));
+    vec2 right=vec2(-flow.y,flow.x);
+    float pressure=smoothstep(1.7,22.,velocity)*(.72+.28*z);
+    vec3 rel=q-car;
+    vec3 warp=bowFlow(rel,flow,right,pressure);
+    vec3 later=bowFlow(rel+drift*.008,flow,right,pressure);
+    travel=drift+(later-warp)*125.;
+    q+=warp;
+    float forward=dot(q.xz-car.xz,aim.xz);
+    float side=abs(dot(q.xz-car.xz,vec2(-aim.z,aim.x)));
+    float clear=max(smoothstep(.28,1.02,forward),smoothstep(.91,1.35,side));
+    clear=max(clear,1.-smoothstep(-3.9,-2.8,forward));
+    radius=.0042+.0062*fract(z*879.);
+    alpha=.56*smoothstep(.0,.35,q.y-ground)*(1.-smoothstep(22.,40.,length(q-car)))*clear;
+    alpha*=1.-smoothstep(7.,13.,q.z-car.z);
+    if(nearFlake) {
+      radius*=.84;
+      alpha*=.88*(1.-smoothstep(5.5,8.5,abs(q.x-car.x)))*
+         (1.-smoothstep(6.5,12.5,car.z-q.z))*(1.-smoothstep(3.0,5.5,q.z-car.z))*
+         (1.-smoothstep(6.0,9.8,q.y-ground));
+    }`:`float fall=(.62+.72*fract(71.11*z))*precipMode.y;
     float phase=11.*y+time*(.79+.44*z);
     bool nearFlake=kind>2.5;
     vec3 cell=nearFlake?vec3(21.,7.,23.):vec3(48.,13.,65.);
     q=vec3(x*cell.x+time*.384+.40*sin(phase),y*cell.y-time*fall,cell.z*z);
     q.x+=cell.x*floor((car.x-q.x+.5*cell.x)/cell.x);
     q.z+=cell.z*floor((car.z-q.z+(nearFlake?7.:16.))/cell.z);
-    // Choose the vertical repeat above this flake's own patch of road.
-    // Gravity stays vertical even as the vehicle crests a steep climb.
     float ground=snowBase(q.xz);
     q.y=ground+mod(q.y-ground,cell.y);
     vec3 drift=vec3(.384+.40*(.79+.44*z)*cos(phase),-fall,0.)-carVelocity;
@@ -56753,18 +56873,19 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.58,str
       alpha*=.76*(1.-smoothstep(6.7,10.,abs(q.x-car.x)))*
          (1.-smoothstep(9.,15.7,car.z-q.z))*(1.-smoothstep(4.,6.8,q.z-car.z))*
          (1.-smoothstep(5.5,6.99,q.y-ground));
-    }
+    }`}
   }
   vec3 ray=q-car;float head=max(0.,dot(normalize(ray),aim));
-  illumination=vec3(.95,.83,.68)*(.19*pow(head,6.)+.81*lampPair(ray))*min(1.2,218./max(.1,dot(ray,ray)));
+  ${dcRain?`vec3 skySpec=vec3(.34,.42,.54)*mix(.55,1.25,z);
+  illumination=skySpec+vec3(.96,.88,.76)*(.26*pow(head,5.)+.95*lampPair(ray))*min(1.5,245./max(.1,dot(ray,ray)));`:`illumination=vec3(.95,.83,.68)*(.19*pow(head,6.)+.81*lampPair(ray))*min(1.2,218./max(.1,dot(ray,ray)));`}
   for(int i=0;i<6;i++){
     if(lamps[i].w<0.)continue;
     vec3 l=lamps[i].xyz-q;
     vec3 tint=lamps[i].w>1.5?${lastLantern ? "streetHue(lamps[i].w)" : "roseLamp"}*1.36:mix(vec3(.86,.917,1.),vec3(1.56,.72,.24),lamps[i].w);
-    illumination+=tint*90./(dot(l,l)+1.);
+    illumination+=tint*${dcRain?"115.":"90."}/(dot(l,l)+1.);
   }
   ${lastLantern ? "if(wordCenter.w>0.)illumination+=lightFromWords(q,vec3(0.),1.);" : ""}
-  illumination*=mix(.72,1.05,z)*(kind<1.5?sprayTint:vec3(1.));
+  illumination*=mix(${dcRain?".74,1.18":".72,1.05"},z)*(kind<1.5?sprayTint:vec3(1.));
   vec4 v=viewMatrix*vec4(q,1.);
   if(kind<1.5){
     alpha*=smoothstep(.64,1.29,-v.z);
@@ -56775,23 +56896,18 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.58,str
     float streak=kind<.5?.27*radius:min(.107,rate*.0065);
     v.xy+=dir*position.x*(radius+streak)+vec2(-dir.y,dir.x)*position.y*radius;
     if(kind>.5)alpha*=clamp(radius/(radius+streak)*2.1,.29,1.);
-  }else if(v.z<-.5){
-   // Project the relative velocity at this flake's own depth. Its
-   // centre advances with the snowfall; the tail follows behind it.
+  }else if(v.z<-${dcRain?".4":".5"}){
    vec3 drift=mat3(viewMatrix)*travel;
-   vec2 velocityXY=drift.xy+v.xy*drift.z/max(.55,-v.z);
+   vec2 velocityXY=drift.xy+v.xy*drift.z/max(${dcRain?".45":".55"},-v.z);
    float rate=length(velocityXY);
-   vec2 dir=rate>.001?velocityXY/rate:vec2(1.,0.);
+   ${dcRain?`vec2 dir=rate>.001?velocityXY/rate:vec2(0.,-1.);
+   float len=min(min(.68,.18*(-v.z)),rate*.022);
+   v.xy+=dir*(position.x*(radius+len)-len*.22)+vec2(-dir.y,dir.x)*position.y*radius;
+   alpha*=clamp(radius/(radius+len)*3.2,.18,.95)*smoothstep(.45,1.25,-v.z);`:`vec2 dir=rate>.001?velocityXY/rate:vec2(1.,0.);
    float len=min(min(.218*max(1.,precipMode.z*.78),.063*(-v.z)*max(1.,precipMode.z*.68)),rate*.0117*precipMode.z);
    float thin=precipMode.z>2.?0.28:1.;
-   ${trackRainLook?`// Short glints travelling with the relative airflow, in front of the glass.
-   len=min(.035*(-v.z),rate*(.0065+.005*fract(shift*83.1)));
-   thin=.44;
-   radius=max(.011,radius*.86);
-   illumination=vec3(.38,.49,.65)*(.2+.62*pow(head,5.))+illumination*vec3(.88,1.,1.21);
-   alpha*=1.82;`:""}
    v.xy+=dir*(position.x*(radius+len)-len*.17)+vec2(-dir.y,dir.x)*position.y*radius*thin;
-   alpha*=clamp(radius/(radius+len)*2.1,.16,1.)*smoothstep(.55,1.42,-v.z);
+   alpha*=clamp(radius/(radius+len)*2.1,.16,1.)*smoothstep(.55,1.42,-v.z);`}
   }else v.xy+=position.xy*radius;
   gl_Position=projectionMatrix*v;
   if(alpha<.001)gl_Position=vec4(3.,3.,1.,1.);
@@ -56811,7 +56927,11 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.58,str
   }else if(kind<1.5){
    float edge=.13*sin(17.*coord.x+shift*31.)*cos(11.*coord.y+shift*18.);
    opacity*=1.-smoothstep(.21,1.,r+edge);
-  }else opacity*=(1.-smoothstep(.11,1.,r))*(1.+.62*coord.x);
+  }else{
+   ${dcRain?`float across=abs(coord.y)*2.;
+   float along=smoothstep(-.5,.48,coord.x)*(1.-smoothstep(.44,.5,coord.x));
+   opacity*=(1.-smoothstep(.12,1.,across*across))*(.25+.85*along);`:`opacity*=(1.-smoothstep(.11,1.,r))*(1.+.62*coord.x);`}
+  }
   gl_FragColor=vec4(illumination,opacity);
  }` }));
       p.frustumCulled = false;
@@ -57580,14 +57700,15 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.58,str
         present(stage, width, height, crop);
       };
     }
-    const driverCamera = { lean: 1, shake: 1, focal: 18, x: 0, y: 0, forward: 0, pitch: Number(document.getElementById("seatPitch").defaultValue) };
-    const speedLens = { enabled: true, start: 25, end: 165, wide: 14 };
-    let previewKmh = null, activeFocal = 18;
-    function focalAtSpeed(kmh) {
+    const driverCamera = { lean: 1, shake: 1, focal: 19, x: 0, y: 0, forward: 0, pitch: Number(document.getElementById("seatPitch").defaultValue) };
+    const speedLens = { enabled: true, start: 18, end: 145, wide: 12.5 };
+    let previewKmh = null, activeFocal = 19;
+    function focalAtSpeed(kmh, accelG = 0) {
       const base = driverCamera.focal;
       if (!speedLens.enabled) return base;
-      const t = smoothEdge(speedLens.start, speedLens.end, kmh);
-      return mix(base, min(base, speedLens.wide), customTrack?t+.58*t*(1-t):t);
+      const t = Math.pow(smoothEdge(speedLens.start, speedLens.end, kmh), 0.78);
+      const kick = previewKmh !== null ? 0 : Math.max(-0.75, Math.min(1.35, accelG * 0.65)) * smoothEdge(5, 35, kmh);
+      return Math.max(10.5, mix(base, min(base, speedLens.wide), customTrack ? t + 0.58 * t * (1 - t) : t) - kick);
     }
     let userYaw = 0, lookUp = 0, userRoll = 0, peek = false, offline = false;
     let inspectMirror = 0;
@@ -57654,7 +57775,7 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.58,str
     const fx = new T.Scene(), eyeQuad = new T.OrthographicCamera(-1, 1, 1, -1, 0, 2);
     const lensInputs = ["barrel", "fringe", "edgeBlur"].map((name) => document.getElementById(name));
     const lensDefaults = lensInputs.map((input) => Number(input.defaultValue));
-    const u = { readRows: { value: new T.Vector4(1, 0, 0, h) }, noiseOrigin: { value: 0 }, actionLens: { value: 0 }, fringe: { value: 0 }, softEdge: { value: 0 }, roadShutter: { value: 0 }, rainLook: { value: trackRainLook }, previous: { value: new T.Matrix4() }, localBeam: { value: new T.Matrix4() }, eyePos: { value: cam.position }, tex: { value: landscape.texture }, inside: { value: cockpit.texture }, depth: { value: landscape.depthTexture }, tick: { value: 0 }, view: { value: 0 }, peek: { value: 0 }, spray: { value: new T.Vector2() }, glows: { value: Array.from({ length: 6 }, () => new T.Vector4()) } };
+    const u = { readRows: { value: new T.Vector4(1, 0, 0, h) }, noiseOrigin: { value: 0 }, actionLens: { value: 0 }, fringe: { value: 0 }, softEdge: { value: 0 }, roadShutter: { value: 0 }, rainLook: { value: trackRainLook }, speedKmh: { value: 0 }, accelG: { value: 0 }, rainPhase: { value: 0 }, previous: { value: new T.Matrix4() }, localBeam: { value: new T.Matrix4() }, eyePos: { value: cam.position }, tex: { value: landscape.texture }, inside: { value: cockpit.texture }, depth: { value: landscape.depthTexture }, tick: { value: 0 }, view: { value: 0 }, peek: { value: 0 }, spray: { value: new T.Vector2() }, glows: { value: Array.from({ length: 6 }, () => new T.Vector4()) } };
     u.sensorCrop = { value: new T.Vector2(1, 1) };
     if(customTrack){
       const pane=document.createElement("canvas");
@@ -57736,9 +57857,9 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
       u.softEdge.value = blur;
       setDriveFocal(0, true);
     }
-    function setDriveFocal(kmh, force = false) {
-      const focal = window.pioneer.focus ? 79 : inspectMirror < 0 ? 45 : inspectMirror > 0 ? 62 : focalAtSpeed(previewKmh ?? kmh);
-      if (!force && activeFocal === focal) return;
+    function setDriveFocal(kmh, force = false, accelG = 0) {
+      const focal = window.pioneer.focus ? 79 : inspectMirror < 0 ? 45 : inspectMirror > 0 ? 62 : focalAtSpeed(previewKmh ?? kmh, accelG);
+      if (!force && Math.abs(activeFocal - focal) < 0.005) return;
       activeFocal = focal;
       applyDriveProjection(focal);
     }
@@ -57799,21 +57920,34 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
       );
     }
     function cameraPose(st) {
-      const motion = smoothEdge(0.2, 14, st.speed), distance = st.s;
+      const spd = abs(st.speed), t = st.t;
+      const motion = smoothEdge(0.5, 16, spd), distance = st.s;
+      const spdN = smoothEdge(13.5, 42, spd), hiSpd = smoothEdge(24, 43, spd);
       const lean = driverCamera.lean * st.headLean, hit = driverCamera.shake;
-      const hiSpeed = smoothEdge(12, 46, abs(st.speed)) * (reducedMotion.matches ? 0.15 : 1);
-      const buzz = hiSpeed * hit * (0.0009 * sin(distance * 3.1) + 0.0006 * sin(distance * 5.7));
-      const rBuzz = hiSpeed * hit * 0.0013 * sin(distance * 2.4);
-      const rough = motion * (85e-5 * sin(1.74 * distance) + 145e-5 * sin(distance * 0.81) + 32e-4 * sin(distance * 0.46) + 0.085 * st.rough) + buzz;
+      const jitterScale = hit * (reducedMotion.matches ? 0.13 : 1);
+      const roughAmt = smoothEdge(0.002, 0.017, abs(st.rough));
+      const sprayAmt = min(1, (st.sprayL + st.sprayR) * 0.75);
+      const cornerAmt = smoothEdge(4.5, 12.5, abs(st.ax ?? 0));
+      const roadLoad = 0.28 + 1.15 * roughAmt + 0.55 * (st.slide ?? 0) + 0.42 * sprayAmt + 0.28 * cornerAmt;
+      const rough = motion * (52e-5 * sin(1.74 * distance) + 92e-5 * sin(distance * 0.81) + 20e-4 * sin(distance * 0.46) + 0.072 * st.rough);
+      const buzzAmp = jitterScale * Math.pow(spdN, 2.15) * roadLoad;
+      const microY = buzzAmp * (0.0018 * sin(t * 27.3 + distance * 0.93) + 0.0012 * sin(t * 43.1 - distance * 1.41) + 0.0014 * sin(t * 17.9 + distance * 0.51));
+      const microX = buzzAmp * (0.0014 * sin(t * 23.9 + distance * 1.17) + 0.0009 * cos(t * 37.3 + distance * 0.73));
+      const microPitch = buzzAmp * (0.0024 * sin(t * 29.1 + distance * 1.07) + 0.0015 * sin(t * 47.4 - distance * 1.29)) + hiSpd * jitterScale * roadLoad * 0.0014 * sin(t * 13.7);
+      const microRoll = buzzAmp * (0.0031 * sin(t * 21.3 + distance * 0.87) + 0.0019 * cos(t * 39.8 + distance * 1.31)) + hiSpd * jitterScale * roadLoad * 0.0018 * sin(t * 11.3 + 0.7);
+      const rpmBuzz = jitterScale * smoothEdge(5400, 6900, st.rpm ?? 0) * smoothEdge(6, 20, spd) * (0.00045 * sin(t * 53.7) + 0.00028 * cos(t * 41.3));
+      const shiftProgress = st.shift ?? -1;
+      const shiftKick = shiftProgress >= 0 && shiftProgress < 0.36 ? jitterScale * sin(PI * shiftProgress / 0.36) * smoothEdge(10, 26, spd) : 0;
+      const fovPull = -0.048 * smoothEdge(19, 12.5, activeFocal);
       cam.position.set(
-        driverAxisX + driverCamera.x * 0.01 + st.headX + 2e-3 * motion * sin(distance * 0.243) + 0.205 * lean + hit * st.strikeSide,
-        (customTrack?1.122:1.083) + driverCamera.y * 0.01 + rough - 0.102 * lean * lean + hit * st.strikeUp,
-        (customTrack?-.07:.14) - driverCamera.forward * 0.01 + st.headZ + st.seatBack + 0.028 * hiSpeed - 0.016 * abs(st.look) + hit * 0.26 * st.strikePitch
+        driverAxisX + driverCamera.x * 0.01 + st.headX + 14e-4 * motion * sin(distance * 0.243) + microX + 0.205 * lean + hit * st.strikeSide,
+        (customTrack?1.122:1.083) + driverCamera.y * 0.01 + rough + microY + rpmBuzz - 0.102 * lean * lean + hit * st.strikeUp,
+        (customTrack?-.07:.14) - driverCamera.forward * 0.01 + st.headZ + st.seatBack + fovPull - 0.016 * abs(st.look) + 0.016 * shiftKick + hit * 0.26 * st.strikePitch
       );
       cam.rotation.set(
-        (customTrack?-.065:-.139) + driverCamera.pitch * PI / 180 + lookUp + rough * 0.94 + 0.22 * st.bodyPitch - 0.24 * st.roadPitch + hit * st.strikePitch,
-        st.look + userYaw + hit * st.hitHeading,
-        -0.24 * st.bodyRoll - 0.32 * st.roadRoll + rough * 0.61 + rBuzz + userRoll - lean + hit * st.strikeRoll,
+        (customTrack?-.065:-.139) + driverCamera.pitch * PI / 180 + lookUp + rough * 0.94 + microPitch + 0.008 * shiftKick + 0.22 * st.bodyPitch - 0.24 * st.roadPitch + hit * st.strikePitch,
+        st.look + userYaw + hit * st.hitHeading + microX * 0.9,
+        -0.24 * st.bodyRoll - 0.32 * st.roadRoll + rough * 0.61 + microRoll + userRoll - lean + hit * st.strikeRoll,
         "YXZ"
       );
       if (st.titleShot) {
@@ -57934,10 +58068,11 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
       clipDrive(cockpit, 0.015 + border, outputRect ? null : crop);
       clipDrive(landscape, 0.08 + border, outputRect ? null : crop);
       const t = st.t;
-      setDriveFocal(prior.lensKmh ?? prior.speed * 3.6);
+      const priorG = (prior.az ?? 0) / 9.81, curG = (st.az ?? 0) / 9.81;
+      setDriveFocal(prior.lensKmh ?? prior.speed * 3.6, false, priorG);
       cameraPose(prior);
       u.previous.value.multiplyMatrices(wc.projectionMatrix, wc.matrixWorldInverse);
-      setDriveFocal(st.lensKmh ?? st.speed * 3.6);
+      setDriveFocal(st.lensKmh ?? st.speed * 3.6, false, curG);
       cameraPose(st);
       if(customTrack){
         const a=rally.angle(st.s)-rally.angle(prior.s),c=Math.cos(a),sn=Math.sin(a);
@@ -57955,9 +58090,14 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
       updateCar(st, rear);
       // Camera history spans two 120 Hz physics steps, independent of display FPS.
       const spdAbs = Math.abs(st.speed);
-      const speedWarp = T.MathUtils.smoothstep(spdAbs, 5, 28) + 0.55 * T.MathUtils.smoothstep(spdAbs, 24, 48);
-      u.roadShutter.value = roadBlurStrength * (customTrack ?
-        (.92*T.MathUtils.smoothstep(spdAbs,4,25)+.48*T.MathUtils.smoothstep(spdAbs,22,48))*(reducedMotion.matches?.28:1) : speedWarp);
+      const rainDt = lastRainTick === null ? 0 : Math.max(0, Math.min(0.1, t - lastRainTick));
+      lastRainTick = t;
+      sideRainPhase += rainDt * (1.15 * T.MathUtils.smoothstep(spdAbs, 2.5, 36));
+      const motionScale = reducedMotion.matches ? 0.28 : 1;
+      u.roadShutter.value = roadBlurStrength * motionScale * (0.22 + 1.65 * T.MathUtils.smoothstep(spdAbs, 4, 34) * (0.78 + 0.38 * T.MathUtils.smoothstep(spdAbs, 22, 42)));
+      u.speedKmh.value = spdAbs * 3.6;
+      u.accelG.value = curG;
+      u.rainPhase.value = sideRainPhase;
       u.tick.value = t;
       u.view.value = st.look + userYaw;
       u.peek.value = +peek;
@@ -57981,7 +58121,7 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
       if (!peek) flushFilm(t);
       captureLens(fx, cockpit.width, cockpit.sensorHeight || cockpit.height, crop);
     }
-    let roadBlurStrength = 1;
+    let roadBlurStrength = 1, sideRainPhase = 0, lastRainTick = null;
     function drawDrive(st, prior, rear = "lite", exporting = false) {
       const saved = detail;
       if (exporting) detail = originalDetail;
@@ -60262,7 +60402,7 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
           else speedEnd.value = +speedStart.value + 5;
         }
         speedFocal.max = driverCamera.focal;
-        speedFocal.disabled = driverCamera.focal <= 14;
+        speedFocal.disabled = driverCamera.focal <= 11;
         speedFocal.value = min(+speedFocal.value, driverCamera.focal);
         speedLens.start = +speedStart.value;
         speedLens.end = +speedEnd.value;
@@ -60279,7 +60419,7 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
           get(field.id + "Value").value = label;
           field.setAttribute("aria-valuetext", label);
         }
-        get("speedLensRange").textContent = speedFocal.disabled ? tr("14 \u043C\u043C \u2014 \u0441\u0430\u043C\u044B\u0439 \u0448\u0438\u0440\u043E\u043A\u0438\u0439 \u0443\u0433\u043E\u043B. \u0423\u0432\u0435\u043B\u0438\u0447\u044C \u0431\u0430\u0437\u043E\u0432\u043E\u0435 \u0444\u043E\u043A\u0443\u0441\u043D\u043E\u0435 \u0432\u043E \u0432\u043A\u043B\u0430\u0434\u043A\u0435 \xAB\u041F\u043E\u0441\u0430\u0434\u043A\u0430\xBB.") : tr("\u041E\u0442 {0} \u0434\u043E {1}. \u041C\u0435\u043D\u044C\u0448\u0435 \u043C\u0438\u043B\u043B\u0438\u043C\u0435\u0442\u0440\u043E\u0432 \u2014 \u0448\u0438\u0440\u0435 \u043A\u0430\u0434\u0440.", mmText(driverCamera.focal), mmText(speedLens.wide));
+        get("speedLensRange").textContent = speedFocal.disabled ? tr("11 \u043C\u043C \u2014 \u0441\u0430\u043C\u044B\u0439 \u0448\u0438\u0440\u043E\u043A\u0438\u0439 \u0443\u0433\u043E\u043B. \u0423\u0432\u0435\u043B\u0438\u0447\u044C \u0431\u0430\u0437\u043E\u0432\u043E\u0435 \u0444\u043E\u043A\u0443\u0441\u043D\u043E\u0435 \u0432\u043E \u0432\u043A\u043B\u0430\u0434\u043A\u0435 \xAB\u041F\u043E\u0441\u0430\u0434\u043A\u0430\xBB.") : tr("\u041E\u0442 {0} \u0434\u043E {1}. \u041C\u0435\u043D\u044C\u0448\u0435 \u043C\u0438\u043B\u043B\u0438\u043C\u0435\u0442\u0440\u043E\u0432 \u2014 \u0448\u0438\u0440\u0435 \u043A\u0430\u0434\u0440.", mmText(driverCamera.focal), mmText(speedLens.wide));
         get("speedLensValue").value = mmText(focalAtSpeed(+speedPreview.value));
         if (save) try {
           for (const field of speedFields) localStorage.setItem(speedStore + field.id, field.value);
@@ -62071,7 +62211,7 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
         if (e.target === get("audioPanel")) pause();
       };
       const speedStart = get("speedStart"), speedEnd = get("speedEnd"), speedFocal = get("speedFocal"), speedPreview = get("speedPreview");
-      const speedFields = [speedStart, speedEnd, speedFocal], speedStore = "sever2500.camera.";
+      const speedFields = [speedStart, speedEnd, speedFocal], speedStore = "sever2500.camera.dc1.";
       const mmText = (n) => unitText(Number(n.toFixed(1)), "\u043C\u043C");
       try {
         speedLens.enabled = localStorage.getItem(speedStore + "speedEnabled") !== "0";
