@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru"><head>
 <meta charset="utf-8">
-<link rel="preload" as="script" href="index-d4331e2757.js"><link rel="icon" type="image/png" sizes="32x32" href="icon32.png">
+<link rel="preload" as="script" href="index-6858d7bdf7.js"><link rel="icon" type="image/png" sizes="32x32" href="icon32.png">
 <link rel="icon" type="image/png" sizes="64x64" href="icon64.png">
 <link rel="apple-touch-icon" type="image/png" sizes="180x180" href="icon180.png">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -2297,7 +2297,16 @@ body.winterGame #intro #driverLayer #driverWelcome .driverLinks button{min-heigh
  .handheld body.winterGame.drive #actions #movie[aria-pressed=true]{position:fixed;right:var(--pad-r);top:calc(max(var(--edgeT),3dvh) + 56px)}
 }
 </style>
-</head>
+<style>
+/* Preserve the camera's aspect ratio and keep the touch zones clear on tall screens. */
+@media (max-aspect-ratio:16/9) {
+  body.north #stage canvas, .handheld body.north #stage canvas {
+    position:absolute; left:0; width:100%; height:min(100dvh,100vw);
+    top:clamp(0px,calc(46dvh - 50vw),calc(100dvh - 100vw)); transform:none;
+  }
+}
+@media (orientation:portrait){ body.north.drive #stage {background:black} }
+</style></head>
 <body>
 <dialog class="menu" id="screenHelp" aria-labelledby="screenHeading">
  <h2 id="screenHeading">Игра без панелей Safari</h2>
@@ -2932,4 +2941,4 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
  -->
-<script src="index-d4331e2757.js" defer></script></body></html>
+<script src="index-6858d7bdf7.js" defer></script></body></html>

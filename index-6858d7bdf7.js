@@ -49314,18 +49314,6 @@ function mobileVisibility(scene, groups, casters) {
       Object.assign(d,{halfWidth,skyAmbient,fogAir,density,scale,code,road,short,route:roads[d.id],location:road,
         fogClear:fogAir.map(n=>n*.34),fogDens:d.id==='sweetlamb'?.88:d.id==='mikawa'?.68:.40});
     }
-    // Linear radiance, before the camera's exposure curve. Keep headlamp reach intact.
-    // Keep the light source, sky and airborne scatter on the winter renderer's
-    // neutral night palette. Only the road material and weather vary by stage.
-    const nightSurface={
-      turini:     [[.18,.19,.21],[.10,.11,.12],[.64,.68,.72],[.31,.35,.39],.62,'Alpine night · Light snow'],
-      ouninpohja: [[.51,.49,.46],[.28,.27,.26],[.24,.28,.23],[.13,.17,.15],.66,'Forest night · Light rain'],
-      fafe:       [[.52,.445,.387],[.29,.235,.205],[.29,.285,.241],[.17,.176,.154],.58,'Forest night · Dry clay'],
-      acropolis:  [[.64,.62,.57],[.4,.388,.358],[.36,.35,.318],[.24,.232,.212],.53,'Limestone ridge · Night'],
-      sweetlamb:  [[.282,.266,.245],[.126,.118,.106],[.19,.235,.196],[.107,.15,.125],1.02,'Forest fog · Heavy rain'],
-      mikawa:     [[.139,.149,.158],[.076,.079,.084],[.19,.21,.181],[.106,.135,.117],.78,'Night forest · Steady rain'],
-      pikespeak:  [[.24,.249,.26],[.145,.149,.16],[.385,.37,.357],[.223,.218,.21],.49,'Mountain night · Dry']
-    };
     for(const d of RALLY_TRACKS){
       // Keep all map geometry, elevation, widths, trees, lamps and pace notes unchanged,
       // while using the exact snow, fog, lighting, weather and surface from Severny Les.
@@ -49448,12 +49436,12 @@ function mobileVisibility(scene, groups, casters) {
       }
       function frame(s,data){
         const lap=Math.floor(s/L),m=s-lap*L,h=sample(A,m),sn=Math.sin(h),cs=Math.cos(h),ox=sample(X,m),oy=sample(Y,m);
-        const ct=Math.cos(turn),st=Math.sin(turn);
+        const ct=Math.cos(turn),st=Math.sin(turn),heading=h+lap*turn;
         for(let j=-160;j<=160;j++){
           const q=m+j,mm=q<0?q+L:q>L?q-L:q;let x=sample(X,mm),y=sample(Y,mm);
           if(q<0){const dx=x-X[N],dy=y-Y[N];x=X[0]+ct*dx-st*dy;y=Y[0]+st*dx+ct*dy}
           if(q>L){const dx=x-X[0],dy=y-Y[0];x=X[N]+ct*dx+st*dy;y=Y[N]-st*dx+ct*dy}
-          const a=angle(s+j)-angle(s),off=(j+160)*4;
+          const a=angle(s+j)-heading,off=(j+160)*4;
           data[off]=(x-ox)*cs-(y-oy)*sn;data[off+1]=(x-ox)*sn+(y-oy)*cs;
           data[off+2]=Math.cos(a);data[off+3]=Math.sin(a);
         }
@@ -49480,8 +49468,8 @@ function mobileVisibility(scene, groups, casters) {
     const trackGlassRate = trackDef ? (trackDef.glassRate ?? 1.0) : 1.0;
     const trackGlassSnow = trackDef ? (trackDef.glassSnow ?? 1) : 1;
     const trackRainLook = trackDef ? (trackDef.rainLook ?? 0.0) : 0.0;
-    const dcRain = !customTrack || trackRainLook > 0;
-    const dcRainStrength = customTrack ? trackRainLook : 1.0;
+    const dcRain = trackRainLook > 0;
+    const dcRainStrength = trackRainLook;
     const trackMuBase = trackDef ? (trackDef.muBase ?? 0.583) : 0.583;
     const trackIceDip = trackDef ? (trackDef.iceDip ?? 0.0) : 0.0;
     const trackDragBase = trackDef ? (trackDef.dragBase ?? 0.014) : 0.014;
@@ -54270,7 +54258,8 @@ float rubberWet(float side,float radius,float contact,float cycle,vec2 span) {
   return .25+.95*mix(wet.x,wet.y,step(.5,side));
 }
 `;
-    function makeSlushFilm(snow) {
+    // Glass UVs stay in the original 2304-wide coordinate space at every quality level.
+    function makeSlushFilm(snow, glassScale) {
       const atlas = new T.WebGLRenderTarget(2304, 1376, { depthBuffer: false, stencilBuffer: false });
       atlas.texture.name = "Glass \u2022 slush, melting beads and slipstream rivulets";
       u.slushMap = { value: atlas.texture };
@@ -54293,6 +54282,7 @@ float rubberWet(float side,float radius,float contact,float cycle,vec2 span) {
         blendEquation: T.MaxEquation,
         blendSrc: T.OneFactor,
         blendDst: T.OneFactor,
+        uniforms: { glassScale },
         vertexShader: `
     attribute vec4 slushPatch,pose,liquid;
     varying vec2 rel;
@@ -54306,6 +54296,7 @@ float rubberWet(float side,float radius,float contact,float cycle,vec2 span) {
       gl_Position=vec4(2.*px/vec2(2304.,1376.)-1.,0.,1.);
     }`,
         fragmentShader: `
+    uniform float glassScale;
     varying vec2 rel;
     varying vec4 shape,water;
     float hash(vec2 p){
@@ -54322,7 +54313,8 @@ float rubberWet(float side,float radius,float contact,float cycle,vec2 span) {
     }
     void main(){
       float pane=shape.x;
-      if(pane==0.?gl_FragCoord.y>=864.:(gl_FragCoord.y<864.||(gl_FragCoord.x-1152.)*pane<0.))discard;
+      vec2 pixel=gl_FragCoord.xy/glassScale;
+      if(pane==0.?pixel.y>=864.:(pixel.y<864.||(pixel.x-1152.)*pane<0.))discard;
       float ice=shape.y,seed=shape.z,fade=shape.w;
       vec2 w=local(rel,water.z)/water.xy;
       if(ice<0.){
@@ -54414,6 +54406,7 @@ float rubberWet(float side,float radius,float contact,float cycle,vec2 span) {
           a.addUpdateRange(0, n);
           a.needsUpdate = true;
         }
+        atlas.setSize(2304 * glassScale.value, 1376 * glassScale.value);
         renderer.setRenderTarget(atlas);
         renderer.render(room2, eyeQuad);
       };
@@ -54421,7 +54414,8 @@ float rubberWet(float side,float radius,float contact,float cycle,vec2 span) {
     function buildGlassFilm() {
       const rubber = makeBladeWater(T);
       const live = glassSolver = liveGlass(rubber);
-      const paintSlush = makeSlushFilm(live.snow);
+      const glassScale = {value:1};
+      const paintSlush = makeSlushFilm(live.snow, glassScale);
       const { drops, trails } = live;
       u.bladeWater = { value: rubber.texture };
       u.wipeState = { value: new T.Vector3(-1, 2.41, 1) };
@@ -54480,8 +54474,12 @@ float rubberWet(float side,float radius,float contact,float cycle,vec2 span) {
       room2.add(mesh);
       u.film = { value: field.texture };
       let prior = -1, revision = -1;
-      return function flushFilm2(t) {
-        if (t === prior && revision === live.revision) return;
+      return function flushFilm2(t, exporting) {
+        const scale = exporting || graphicsVariant === "full" ? 1 :
+          lightPhone || cockpit.width <= 1200 ? .75 : cockpit.width <= 1600 ? .875 : 1;
+        if (t === prior && revision === live.revision && glassScale.value === scale) return;
+        glassScale.value = scale;
+        field.setSize(2304 * scale, 864 * scale);
         prior = t;
         revision = live.revision;
         const cycle = Number.isFinite(live.start) ? min(60, t - live.start) : -1;
@@ -56521,7 +56519,7 @@ void main(){
      grit=frost*(.065+.48*valueNoise(glass*263.)*grad);
      drops=glassGrain(glass,148.,.035+.34*frost);`:`float frost=max(smoothstep(.382,.503,glass.y+.027*(grad-.5)),max(
        1.-smoothstep(-.46,-.337,glass.x),smoothstep(.866,1.099,glass.x)));
-     frost*=1.-marks.w*.76; ${customTrack && trackDef.id!=='turini'?'frost*=.08;':''}
+     frost*=1.-marks.w*.76;
      grit=frost*(.093+.706*valueNoise(glass*263.)*grad);
      drops=glassGrain(glass,155.,.022+.37*frost);`}
      ${trackRainLook?`// Only the unswept perimeter keeps a dense layer of fine beads.
@@ -56808,7 +56806,7 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.68,str
   }else{
     // Pick a periodic image of a fixed flake. The camera only chooses
     // which cell to draw. It never advances the flake inside that cell.
-    if(precipMode.x<.01||fract(seed.x*19.37+seed.z*41.1)>precipMode.x){gl_Position=vec4(3.,3.,1.,1.);return;}
+
     ${dcRain?`// Driveclub storm rain: fast, wind-slanted 3D streaks rushing past the glass.
     float fall=7.8+5.6*fract(71.11*z);
     float gust=1.65+.55*sin(time*.7+y*3.2)+.65*sin(time*1.3+x*4.7);
@@ -57758,14 +57756,21 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.68,str
         height: Math.max(1, Math.round(pixels * cssHeight / longest))
       };
     }
-    function resizeDesktopRender(percent = desktopPercent) {
-      if (handheld) return { width: renderer.domElement.width, height: renderer.domElement.height };
-      const size = desktopRenderSize(percent);
-      sizeDrive(size.width, size.height);
-      return size;
+    const designAspect = 16 / 9;
+    function driveBufferSize(percent = desktopPercent) {
+      const aspect = Math.max(1, innerWidth / Math.max(1,innerHeight));
+      if (!handheld) {
+        const size = desktopRenderSize(percent);
+        if (innerWidth < innerHeight) size.height = size.width;
+        return size;
+      }
+      const budget = phonePixels(percent);
+      if (aspect >= designAspect) return { width:budget, height:budget * 9 / 16 };
+      // Keep landscape angular resolution around the horizon, without drawing hidden sides.
+      const width = Math.round(budget * Math.pow(aspect / designAspect, lightPhone ? .80 : .5));
+      return {width, height:Math.round(width / aspect)};
     }
-    const initialScreen = handheld ? null : desktopRenderSize();
-    const w = initialScreen?.width ?? phonePixels(desktopPercent), h = initialScreen?.height ?? w * 9 / 16;
+    const {width:w, height:h} = driveBufferSize();
     renderer.setSize(w, h, false);
     const updateShadows = setupWorldShadows(T, renderer, world, lightUniforms), updateCar = buildInterior();
     const landscape = new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType, depthTexture: new T.DepthTexture(w, h) }), cockpit = new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType, samples: offline ? 4 : 0, resolveDepthBuffer: !handheld });
@@ -57804,15 +57809,14 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.68,str
     u.rallyFlash = { value: 0 };
     u.eyelids = { value: 0 };
     let outputRect = null;
-    function sizeDrive(width, height = width * 9 / 16) {
-      const wide = lightPhone && width === 1216 && visibleFrame.x === 0 && visibleFrame.y > 0;
-      height = Math.max(1, Math.round(handheld ? width * 9 / 16 : height));
-      if (!handheld) {
-        const aspect2 = width / height, relative = aspect2 / (16 / 9);
-        cam.aspect = wc.aspect = aspect2;
-        u.sensorCrop.value.set(Math.min(1, relative), Math.min(1, 1 / relative));
-        applyDriveProjection(activeFocal);
-      }
+    function sizeDrive(width, height, recording = false) {
+      height = Math.max(1, Math.round(height));
+      const aspect = width / height;
+      const wide = lightPhone && !recording && aspect >= designAspect && visibleFrame.y > 0;
+      cam.aspect = wc.aspect = aspect;
+      const lensScale = Math.min(1, designAspect / aspect);
+      u.sensorCrop.value.set(aspect / designAspect * lensScale, lensScale);
+      applyDriveProjection(activeFocal);
       const viewHeight = wide ? Math.round(height * (1 - visibleFrame.y - visibleFrame.top)) : height;
       const y = wide ? Math.round(height * visibleFrame.y) : 0;
       const pad = Math.ceil(height * 0.028) + 2;
@@ -57862,7 +57866,8 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
     }
     function applyDriveProjection(focal) {
       const shape = u.actionLens.value, center = mix(0.98, 0.998 * 1.06 / Math.tan(1.06), shape);
-      cam.fov = wc.fov = 360 / PI * Math.atan(Math.tan(PI / 6) * (17.5 / focal) * 0.98 * (1 - 0.134 * shape) / center * u.sensorCrop.value.y);
+      // Keep horizontal FOV constant across orientation changes, including speed zoom.
+      cam.fov = wc.fov = 360 / PI * Math.atan(Math.tan(PI / 6) * (17.5 / focal) * 0.98 * (1 - 0.134 * shape) / center * designAspect / cam.aspect);
       cam.updateProjectionMatrix();
       wc.updateProjectionMatrix();
     }
@@ -57990,10 +57995,15 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
       }
     }
     const updateLanternWords = createLanternWords(T, world);
+    let lastFrameStation = NaN;
     function updateScene(st) {
       if(customTrack){
         const tex=lightUniforms.roadFrames.value;
-        rally.frame(st.s,tex.image.data);tex.needsUpdate=true;
+        if(st.s !== lastFrameStation){
+          rally.frame(st.s,tex.image.data);
+          tex.needsUpdate=true;
+          lastFrameStation=st.s;
+        }
         lightUniforms.frameOrigin.value=st.s;lightUniforms.bearing.value=rally.angle(st.s)-rally.angle(0);
         updateStages(st.s);
       }
@@ -58041,13 +58051,13 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
     function updateFrameBounds(stage) {
       const sw = stage.clientWidth, sh = stage.clientHeight;
       const aspect2 = sw && sh ? sw / sh : 16 / 9;
-      visibleFrame.x = Math.max(0, 0.5 * (1 - aspect2 * 9 / 16));
+      visibleFrame.x = 0;
       const y = Math.max(0, 0.5 * (1 - 16 / (9 * aspect2)));
       const offset = Math.max(0, y - 0.112);
       visibleFrame.top = y - offset;
       visibleFrame.y = y + offset;
       stage.style.setProperty("--framing-offset", offset * 100 + "%");
-      if (lightPhone && !offline && cockpit.width === 1216) sizeDrive(cockpit.width);
+
     }
     function clipDrive(target, margin, crop) {
       target.scissorTest = false;
@@ -58115,7 +58125,7 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
       drawCockpit(t, peek);
       handShutter.draw();
       updateMeter(st);
-      if (!peek) flushFilm(t);
+      if (!peek) flushFilm(t, exporting);
       captureLens(fx, cockpit.width, cockpit.sensorHeight || cockpit.height, crop);
     }
     let roadBlurStrength = 1, sideRainPhase = 0, lastRainTick = null;
@@ -60020,7 +60030,23 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
       };
     }
     {
+      // Adaptive steps reduce resolution only after sustained misses. Recover more slowly.
+      let qualitySteps = 0, slowWindows = 0, fastWindows = 0;
+      function tuneRenderRate(hz) {
+        if (exportingMovie || document.hidden || graphicsVariant === "full") return;
+        const goal = frameLimit || 60;
+        slowWindows = hz < .79 * goal ? slowWindows + 1 : 0;
+        fastWindows = hz > .97 * goal ? fastWindows + 1 : 0;
+        const maxDrop = Math.min(3, Math.floor((desktopPercent - 50) / 6));
+        const change = slowWindows >= 2 && qualitySteps < maxDrop ? 1 :
+                       fastWindows >= 8 && qualitySteps > 0 ? -1 : 0;
+        if (!change) return;
+        qualitySteps += change;
+        slowWindows = fastWindows = 0;
+        desktopSize(true);
+      }
       let resetFrames = function() {
+        slowWindows = fastWindows = 0;
         frameStats = { previous: null, ms: 0, n: 0, count: 0, first: 0, last: 0, worst: Infinity, where: 0, slow: 0, width: 0 };
         get("frameReport").hidden = true;
       }, trackFrames = function(now) {
@@ -60034,6 +60060,7 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
         if (f.ms < 1e3) return;
         const hz = f.n * 1e3 / f.ms;
         f.last = hz;
+        if (f.count > 0) tuneRenderRate(hz);
         if (f.count < 3) f.first += hz;
         if (hz < f.worst) {
           f.worst = hz;
@@ -61349,7 +61376,7 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
         const first = nextRear === null || hits !== previousHits;
         if (!first && now + (lightPhone ? 2.5 : 0.1) < nextRear) return false;
         previousHits = hits;
-        nextRear = (first || now >= nextRear + rearPeriod ? now : nextRear) + rearPeriod;
+        nextRear = (first || now >= nextRear + rearPeriod ? now : nextRear) + (qualitySteps > 0 ? 50 : rearPeriod);
         return true;
       }, draw = function(f, now = null, exporting = false) {
         interpolate(current, tracker[2], tracker[3], f);
@@ -61365,7 +61392,7 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
         }
       }, animate = function(now) {
         if (lifetime.signal.aborted) return;
-        if (movie.blocked) {
+        if (movie.blocked || document.hidden) {
           clockLast = now;
           requestAnimationFrame(animate);
           return;
@@ -61646,21 +61673,21 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
           location.reload();
         }
       }, desktopSize = function(apply) {
-        const actual = phoneLayout ? { width: phonePixels(desktopPercent), height: phonePixels(desktopPercent) * 9 / 16 } : desktopRenderSize(desktopPercent);
-        if (phoneLayout && lightPhone && actual.width === 1216 && !visibleFrame.x)
-          actual.height = Math.round(actual.height * (1 - visibleFrame.y - visibleFrame.top));
-        get("renderPx").textContent = actual.width + " \xD7 " + actual.height;
+        const actual = driveBufferSize(Math.max(50,desktopPercent - qualitySteps * 6));
+        const clipped = lightPhone && visibleFrame.y > 0 && actual.width / actual.height >= designAspect;
+        const rows = clipped ? Math.round(actual.height * (1 - visibleFrame.y - visibleFrame.top)) : actual.height;
+        get("renderPx").textContent = actual.width + " \xD7 " + rows;
         get("renderPercent").textContent = desktopPercent + "%";
         get("renderScale").value = desktopPercent;
         get("renderScale").style.setProperty("--level", (desktopPercent - 50) * 2 + "%");
         if (apply && !exportingMovie) {
           clearTimeout(renderTimer);
-          if (phoneLayout) sizeDrive(actual.width);
-          else resizeDesktopRender(desktopPercent);
+          sizeDrive(actual.width, actual.height);
           nextRear = null;
           dirty = true;
         }
       }, selectLimit = function(n) {
+        slowWindows = fastWindows = 0;
         frameLimit = [30, 60].includes(n) ? n : 0;
         frameDeadline = null;
         for (const el of document.querySelectorAll("#fpsLimits button")) el.setAttribute("aria-pressed", String(+el.value === frameLimit));
@@ -61924,6 +61951,7 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
         };
         const scale = get("renderScale");
         scale.oninput = () => {
+          qualitySteps = slowWindows = fastWindows = 0;
           desktopPercent = +scale.value;
           desktopSize(false);
           clearTimeout(renderTimer);
@@ -62159,7 +62187,8 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
         }
         syncGraphics();
         nextRear = null;
-        sizeDrive(displayModes[displayMode].width);
+        desktopPercent = Math.round(displayModes[displayMode].width / 19.2);
+        desktopSize(true);
         dirty = true;
       };
       click("resume", pause);
@@ -62462,14 +62491,14 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
         for (const sample of tracker) put(sample, car);
       }
       async function replayRide(tape, frames, progress, signal) {
-        const restore = takeSnapshot(), live = takeSettings(), width = canvas.width, height = canvas.height;
+        const restore = takeSnapshot(), live = takeSettings();
         const samples = cockpit.samples;
         function size(w2, h2, aa) {
           if (cockpit.samples !== aa) {
             cockpit.dispose();
             cockpit.samples = aa;
           }
-          sizeDrive(w2, h2);
+          sizeDrive(w2, h2, exportingMovie);
         }
         let prior = null;
         function next(index) {
@@ -62510,14 +62539,11 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
           restore();
           setView(live);
           exportingMovie = false;
-          if (phoneLayout) size(width, height, samples);
-          else {
-            if (cockpit.samples !== samples) {
-              cockpit.dispose();
-              cockpit.samples = samples;
-            }
-            desktopSize(true);
+          if (cockpit.samples !== samples) {
+            cockpit.dispose();
+            cockpit.samples = samples;
           }
+          desktopSize(true);
           nextRear = null;
           draw(1);
           clockLast = performance.now();
