@@ -57775,7 +57775,7 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.68,str
         present(stage, width, height, crop);
       };
     }
-    const driverCamera = { lean: 1, shake: 1, focal: 19, x: 0, y: 0, forward: 0, pitch: Number(document.getElementById("seatPitch").defaultValue) };
+    const driverCamera = { lean: 1, shake: 1, portraitFov: 1, focal: 19, x: 0, y: 0, forward: 0, pitch: Number(document.getElementById("seatPitch").defaultValue) };
     const speedLens = { enabled: true, start: 18, end: 145, wide: 12.5 };
     let previewKmh = null, activeFocal = 19;
     function focalAtSpeed(kmh, accelG = 0) {
@@ -57867,14 +57867,15 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.68,str
     u.sensorCrop = { value: new T.Vector2(1, 1) };
     u.rallyFlash = { value: 0 };
     u.eyelids = { value: 0 };
-    let outputRect = null, portraitFit = 0, drivingView = true;
+    let outputRect = null, portraitFit = 0, drivingView = true, portraitView = false;
     function sizeDrive(width, height, recording = false) {
       height = Math.max(1, Math.round(height));
       const aspect = width / height;
       const wide = lightPhone && !recording && aspect >= designAspect && visibleFrame.y > 0;
       cam.aspect = wc.aspect = aspect;
       // Use window proportions for every input type. Keep landscape and exports unchanged.
-      portraitFit = !recording && innerWidth < innerHeight ? smoothEdge(0, .35, 1 - innerWidth / Math.max(1, innerHeight)) : 0;
+      portraitView = !recording && innerWidth < innerHeight;
+      portraitFit = portraitView ? smoothEdge(0, .35, 1 - innerWidth / Math.max(1, innerHeight)) : 0;
       const lensScale = Math.min(1, designAspect / aspect);
       u.sensorCrop.value.set(aspect / designAspect * lensScale, lensScale);
       applyDriveProjection(activeFocal);
@@ -57929,7 +57930,9 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
     }
     function applyDriveProjection(focal) {
       const shape = u.actionLens.value, center = mix(0.98, 0.998 * 1.06 / Math.tan(1.06), shape);
-      const framing = drivingView ? 1 + .55 * portraitFit : 1;
+      // A relative FOV keeps speed zoom intact. The portrait control never changes the base lens.
+      const framing = drivingView && portraitView
+        ? (1 + .55 * portraitFit) / driverCamera.portraitFov : 1;
       cam.fov = wc.fov = 360 / PI * Math.atan(Math.tan(PI / 6) * (17.5 / focal) * 0.98 * (1 - 0.134 * shape) / center * designAspect / cam.aspect / framing);
       cam.updateProjectionMatrix();
       wc.updateProjectionMatrix();
@@ -60462,6 +60465,7 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
         function apply(save) {
           const level = Number(slider.value);
           target[field] = seat || mirrors ? level : level / 100;
+          if (field === "portraitFov" && portraitView) applyDriveProjection(activeFocal);
           if (mirrors) updateCar.setMirrors(target.height, target.size);
           slider.style.setProperty("--level", percent(level));
           value.value = (lo < 0 && level > 0 ? "+" : "") + (unit.startsWith(" ") ? unitText(level, unit.trim()) : localNumber(level) + unit);
@@ -62292,11 +62296,14 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
       });
       const repaintRanges = [];
       const resetLean = cameraRange("leanStrength", "lean"), resetImpact = cameraRange("impactStrength", "shake");
+      const resetPortraitFov = cameraRange("portraitFov", "portraitFov");
       click("resetCamera", () => {
+        resetPortraitFov();
         resetLean();
         resetImpact();
       });
       const seatDefaults = [
+        resetPortraitFov,
         cameraRange("focalLength", "focal", " \u043C\u043C"),
         cameraRange("seatX", "x", " \u0441\u043C"),
         cameraRange("seatY", "y", " \u0441\u043C"),
@@ -62918,7 +62925,7 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
        'Return to the current run.':'Вернуться к заезду.',
        'Hold the brake at a stop to reverse.':'Для заднего хода удерживайте тормоз после остановки.',
        'Speed':'Скорость','Route':'Маршрут','Hints':'Подсказки','Left side':'Слева','Right side':'Справа',
-       'Head tilt':'Наклон головы','Impact shake':'Тряска при ударах','Subtitle size':'Размер субтитров','Background':'Фон',
+       'Portrait FOV':'Обзор в портретном режиме','Higher values show more of the road in portrait only.':'Чем выше значение, тем шире обзор в портретном режиме.','Head tilt':'Наклон головы','Impact shake':'Тряска при ударах','Subtitle size':'Размер субтитров','Background':'Фон',
        'Settings':'Настройки','Current run':'Текущий заезд','Photo finish':'Финиш','Clutch':'Сцепление','Drive':'Привод',
        'Main menu':'Главное меню','Save replay':'Сохранить запись','Restart this run?':'Начать заезд заново?'
       };
@@ -63087,7 +63094,7 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
        if(tab===2)return [
         group(t[1],'gear',()=>[choice(t[1],t.slice(2,4),box,i=>powertrain.select(i)),desc('Gears','5 + R'),...(box?[desc('Shift down',displayKey('KeyZ')+' / ↓ / −'),desc('Shift up',displayKey('KeyX')+' / ↑ / +')]:[]),desc(t[4],drives[layout]),...(local?[desc(t[16],'')]:[]),act('Reset',()=>ask('Reset settings?',()=>powertrain.select(category===0?0:2),'Reset'))],null,box?t[15]:t[13]),
         group(t[4],'drive',()=>[choice(t[4],drives,layout,i=>powertrain.select(i+2)),desc(t[5],front[layout]+'%'),desc(t[6],100-front[layout]+'%'),desc(t[1],t[2+box]),...(local?[desc(t[16],'')]:[]),act('Reset',()=>ask('Reset settings?',()=>powertrain.select(category===0?0:2),'Reset'))],null,t[layout+8]),
-        group('Camera','camera',()=>[act('Seat and lens',()=>advanced('openSeat')),...(!modern?[act('Mirrors',()=>advanced('openMirrors')),act('Optics',()=>advanced('optic'))]:[]),nativeRange('Head tilt','leanStrength'),nativeRange('Impact shake','impactStrength'),act('Reset',()=>ask('Reset settings?',btn('resetCamera'),'Reset'))])
+        group('Camera','camera',()=>[act('Seat and lens',()=>advanced('openSeat')),...(!modern?[act('Mirrors',()=>advanced('openMirrors')),act('Optics',()=>advanced('optic'))]:[]),{...nativeRange('Portrait FOV','portraitFov'),help:W('Higher values show more of the road in portrait only.')},nativeRange('Head tilt','leanStrength'),nativeRange('Impact shake','impactStrength'),act('Reset',()=>ask('Reset settings?',btn('resetCamera'),'Reset'))])
        ];
        if(tab===3){
         const gp=glyph()==='Gamepad',touch=glyph()==='Touch',b=id=>get('padButtons')?.querySelector('[value="'+id+'"] bdi')?.textContent||'';

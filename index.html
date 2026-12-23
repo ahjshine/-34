@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru"><head>
 <meta charset="utf-8">
-<link rel="preload" as="script" href="index-32e3b13f3f.js"><link rel="icon" type="image/png" sizes="32x32" href="icon32.png">
+<link rel="preload" as="script" href="index-d166618b74.js"><link rel="icon" type="image/png" sizes="32x32" href="icon32.png">
 <link rel="icon" type="image/png" sizes="64x64" href="icon64.png">
 <link rel="apple-touch-icon" type="image/png" sizes="180x180" href="icon180.png">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -2405,6 +2405,8 @@ const menuText={
   "Режим настройки объектива": ["Lens settings","Objektiveinstellungen","Réglages de l’objectif","Ajustes del objetivo","Ajustes da lente","إعدادات العدسة","レンズ設定","镜头设置"],
   "Посадка": ["Seat","Sitz","Siège","Asiento","Banco","المقعد","シート","座椅"],
   "На скорости": ["At speed","Während der Fahrt","À grande vitesse","En marcha","Em movimento","عند السرعة العالية","高速走行時","高速行驶"],
+  "Обзор в портретном режиме": ["Portrait FOV","Sichtfeld im Hochformat","Champ de vision en portrait","Campo visual vertical","Campo de visão em retrato","مجال الرؤية في الوضع الرأسي","縦画面の視野角","竖屏视野"],
+  "Чем выше значение, тем шире обзор в портретном режиме.": ["Higher values show more of the road in portrait only.","Höhere Werte zeigen im Hochformat mehr von der Straße.","Une valeur plus élevée élargit la vue en mode portrait uniquement.","Un valor mayor amplía la vista solo en modo vertical.","Valores maiores ampliam a visão apenas no modo retrato.","القيم الأعلى توسع الرؤية في الوضع الرأسي فقط.","値を上げると縦画面のときだけ視野が広がります。","数值越高，竖屏时的视野越宽。"],
   "Фокусное расстояние": ["Focal length","Brennweite","Focale","Distancia focal","Distância focal","البعد البؤري","焦点距離","焦距"],
   "Эквивалент для кадра шириной 36 мм": ["Equivalent for a 36 mm wide frame","Umgerechnet auf 36 mm Bildbreite","Équivalent pour une image de 36 mm de large","Equivalente para un fotograma de 36 mm de ancho","Equivalente para um quadro de 36 mm de largura","ما يعادله في إطار بعرض 36 مم","画面幅36 mm換算","按 36 毫米画幅宽度换算"],
   "Влево / вправо": ["Left / right","Links / rechts","Gauche / droite","Izquierda / derecha","Esquerda / direita","يسار / يمين","左 / 右","左 / 右"],
@@ -2869,6 +2871,9 @@ const phoneText={
   <div class="cameraScale"><label for="focalLength">Фокусное расстояние</label><output id="focalLengthValue" for="focalLength">19 мм</output></div>
   <small id="focalHint">Эквивалент для кадра шириной 36 мм</small>
   <input id="focalLength" type="range" min="14" max="35" step="0.5" value="19" aria-describedby="focalHint">
+  <div class="cameraScale"><label for="portraitFov">Обзор в портретном режиме</label><output id="portraitFovValue" for="portraitFov">100%</output></div>
+  <small id="portraitFovHint">Чем выше значение, тем шире обзор в портретном режиме.</small>
+  <input id="portraitFov" type="range" min="70" max="155" step="5" value="100" aria-describedby="portraitFovHint">
   <div class="cameraScale"><label for="seatX">Влево / вправо</label><output id="seatXValue" for="seatX">0 см</output></div>
   <input id="seatX" type="range" min="-10" max="10" step="1" value="0">
   <div class="cameraScale"><label for="seatY">Ниже / выше</label><output id="seatYValue" for="seatY">0 см</output></div>
@@ -2964,4 +2969,4 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
  -->
-<script src="index-32e3b13f3f.js" defer></script></body></html>
+<script src="index-d166618b74.js" defer></script></body></html>
