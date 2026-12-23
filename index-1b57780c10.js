@@ -55458,7 +55458,7 @@ vec4 wipeMarks(vec2 p){
         let a = new T.DirectionalLight(16777215, 1);
         a.castShadow = true;
         a.userData.fullShadowSize = size;
-        const edge = detail.compactShadows ? 640 : size;
+        const edge = detail.compactShadows ? 512 : size;
         a.shadow.mapSize.set(edge, edge);
         Object.assign(a.shadow.camera, { left: -1.32, right: 1.32, bottom: -1.25, top: 1.25, near: 0.1, far: 16 });
         a.shadow.normalBias = 15e-4;
@@ -55468,8 +55468,8 @@ vec4 wipeMarks(vec2 p){
         room.add(a, a.target);
         return a;
       };
-      const lampsInside = [makeSun(1024), makeSun(1024)];
-      if (!endless) lampsInside.push(makeSun(768));
+      const lampsInside = [makeSun(768), makeSun(768)];
+      if (!endless) lampsInside.push(makeSun(512));
       const weakMaps = lampsInside.map(() => ({ valid: false, source: new T.Vector4(), key: new T.Vector4(), position: V() }));
       function refreshWeak(i, L, lp, key, state, phase) {
         const saved = weakMaps[i], age = state.t - saved.time;
@@ -55523,6 +55523,7 @@ vec4 wipeMarks(vec2 p){
         moveHands(progress, angle, hub, shift.position, state, parkTarget, parkLever.rotation.x);
       }
       const setDepthBatches = renderer.capabilities.maxVertexUniforms >= 224 ? buildCabinDepthBatches(c, lampsInside) : null;
+      const lampLocal = V();
       function updateCar2(state, rear) {
         if (setDepthBatches) setDepthBatches(rear !== "full");
         const { t, s, x, sorted, body } = state;
@@ -55535,21 +55536,21 @@ vec4 wipeMarks(vec2 p){
         toLocal.copy(shellQ).invert();
         for (let i = 0; i < lampsInside.length; i++) {
           const L = lampsInside[i], lp = sorted[i];
-          const edge = detail.compactShadows ? 640 : L.userData.fullShadowSize;
+          const edge = detail.compactShadows ? 512 : L.userData.fullShadowSize;
           if (L.shadow.mapSize.x !== edge) {
             L.shadow.mapSize.set(edge, edge);
             L.shadow.map?.dispose();
             L.shadow.map = null;
             L.shadow.needsUpdate = true;
           }
-          const throttle = i > 0 && detail.weakShadow && rear !== "full" && L.shadow.map && !L.shadow.needsUpdate;
+          const throttle = i > 0 && rear !== "full" && L.shadow.map && !L.shadow.needsUpdate;
           if (!throttle || lp.w < 0) weakMaps[i].valid = false;
           if (lp.w < 0) {
             L.intensity = 0;
             L.shadow.autoUpdate = !L.shadow.map;
             continue;
           }
-          const local = V(lp.x - x, lp.y - 1 - state.roadY, lp.z + s).applyQuaternion(toLocal);
+          const local = lampLocal.set(lp.x - x, lp.y - 1 - state.roadY, lp.z + s).applyQuaternion(toLocal);
           const d = local.length();
           L.position.copy(local.normalize().multiplyScalar(5)).add(L.target.position);
           L.color.copy(lp.w >= 3 ? lanternColors[lp.w - 3] : lp.w === 2 ? roseLampColor : lp.w ? warm : cold);
@@ -55576,7 +55577,8 @@ vec4 wipeMarks(vec2 p){
             back.far = far;
             back.updateProjectionMatrix();
           }
-          mirrorTarget.setSize(compact ? 320 : 640, compact ? 104 : 208);
+          const mw = compact ? 320 : 640, mh = compact ? 104 : 208;
+          if (mirrorTarget.width !== mw || mirrorTarget.height !== mh) mirrorTarget.setSize(mw, mh);
           try {
             lightUniforms.fogLimit.value = Math.min(stageVisibility,compact ? 42 : 70);
             lightUniforms.fogSamples.value = compact ? 1 : samples;
@@ -56386,17 +56388,17 @@ void main(){
    float span=min(travel*shutter,mix(.004,.056,edge)*min(1.35,roadShutter));
    vec3 smear=sceneRead(tex,refracted).rgb;
    if(span>.00035 && src.w>.0001){
-     vec2 stepUV=blurVec*(span/max(travel,.00001))*(1./6.);
+     vec2 stepUV=blurVec*(span/max(travel,.00001))*(1./${phoneLayout ? 4 : 5}.);
      float jitter=random2((gl_FragCoord.xy+vec2(0.,directFinish*noiseOrigin))+tick*213.)-.5;
-     // Six symmetric pairs + crisp center tap (13 taps total) for silky streaks.
+     // Symmetric pairs + crisp center tap (9 mobile / 11 desktop) for silky streaks.
      vec3 sum=smear*1.5;
-     for(int i=1;i<=6;i++){
+     for(int i=1;i<=${phoneLayout ? 4 : 5};i++){
        float weight=1.12-.13*float(i);
        vec2 offset=stepUV*(float(i)+jitter*.72);
        sum+=weight*(sceneRead(tex,clamp(refracted+offset,vec2(.0002),vec2(.9998))).rgb+
                     sceneRead(tex,clamp(refracted-offset,vec2(.0002),vec2(.9998))).rgb);
      }
-     smear=mix(smear,sum/9.48,smoothstep(.00035,.0012,span));
+     smear=mix(smear,sum/${phoneLayout ? "7.86" : "8.80"},smoothstep(.00035,.0012,span));
    }
    // Subtle speed-coupled lateral chromatic fringe near far edges.
    float sFringe=spdN*spdN*edge*edge*.0028*(1.+.18*portraitAmt)*min(1.,roadShutter);
@@ -57517,7 +57519,7 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.68,str
     }
     let userYaw = 0, lookUp = 0, userRoll = 0, peek = false, offline = false;
     let inspectMirror = 0;
-    const renderer = driveRenderer ??= new T.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true, powerPreference: "high-performance", alpha: true });
+    const renderer = driveRenderer ??= new T.WebGLRenderer({ antialias: false, preserveDrawingBuffer: false, powerPreference: "high-performance", alpha: true });
     document.getElementById("stage").append(renderer.domElement);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = T.PCFShadowMap;
@@ -59850,7 +59852,7 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
         const goal = frameLimit || 60;
         slowWindows = hz < .79 * goal ? slowWindows + 1 : 0;
         fastWindows = hz > .97 * goal ? fastWindows + 1 : 0;
-        const maxDrop = Math.min(3, Math.floor((desktopPercent - 50) / 6));
+        const maxDrop = Math.min(5, Math.floor((desktopPercent - 50) / 6));
         const change = slowWindows >= 2 && qualitySteps < maxDrop ? 1 :
                        fastWindows >= 8 && qualitySteps > 0 ? -1 : 0;
         if (!change) return;

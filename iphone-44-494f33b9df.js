@@ -52627,8 +52627,8 @@ vec4 wipeMarks(vec2 p){
       room.add(a, a.target);
       return a;
     };
-    const lampsInside = [makeSun(1024), makeSun(1024)];
-    if (!endless) lampsInside.push(makeSun(768));
+    const lampsInside = [makeSun(640), makeSun(640)];
+    if (!endless) lampsInside.push(makeSun(512));
     skipDarkCabinLights(T, c);
     const warm = new T.Color(16756581), cold = new T.Color(16185599);
     c.traverse((o) => {
@@ -53655,7 +53655,7 @@ void main(){
   var peek = false;
   var offline = false;
   var inspectMirror = 0;
-  var renderer = new T.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true, powerPreference: "high-performance", alpha: true });
+  var renderer = new T.WebGLRenderer({ antialias: false, preserveDrawingBuffer: false, powerPreference: "high-performance", alpha: true });
   document.getElementById("stage").append(renderer.domElement);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
