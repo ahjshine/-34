@@ -63021,21 +63021,72 @@ ${phoneLayout ? `         for(int i=0;i<6;i++){
        ];
       }
       function player(){return modern?get('driverEdit')?.querySelector('bdi')?.textContent||W('Guest'):W('Guest')}
+      function fullKeyboardSVG(){
+       const U=30,G=3,PAD=10,NAV_X=15*U+11,NUM_X=NAV_X+3*U+11;
+       const H_TOP=PAD,ROW_Y=[H_TOP,H_TOP+U+10,H_TOP+2*U+10,H_TOP+3*U+10,H_TOP+4*U+10,H_TOP+5*U+10];
+       const keyAct={};
+       const bindCode=(act,def)=>{const k=prefs.bindings[def]||def;keyAct[k]=act};
+       bindCode('Throttle','KeyW');bindCode('Brake','KeyS');bindCode('Left','KeyA');bindCode('Right','KeyD');
+       bindCode('Handbrake','Space');bindCode('Wipers','KeyE');bindCode('Shift down','KeyZ');bindCode('Shift up','KeyX');
+       const altCodes=new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyM','KeyR','KeyT','Escape','KeyQ']);
+       const actCol={'Throttle':'#86d88b','Brake':'#ff8a80','Left':'#ffb574','Right':'#ffb574','Handbrake':'#ffd977','Wipers':'#82c4ff','Shift down':'#c9a0ff','Shift up':'#c9a0ff'};
+       const keys=[];
+       const add=(x,y,w,h,code,label,fs=9.5)=>keys.push([x,y,w,h,code,label,fs]);
+       const row=(y,startX,items)=>{let x=startX;for(const it of items){if(typeof it==='number'){x+=it;continue}const [code,label,uw=1,fs=9.5,uh=1]=it;add(x,y,uw*U-G,uh*U-G,code,label,fs);x+=uw*U}};
+       // Row 0: Function row (Esc, F1-F12, PrtSc/ScrLk/Pause)
+       row(ROW_Y[0],PAD,[['Escape','Esc',1,7.5],U,['F1','F1',1,8.5],['F2','F2',1,8.5],['F3','F3',1,8.5],['F4','F4',1,8.5],U*0.5,['F5','F5',1,8.5],['F6','F6',1,8.5],['F7','F7',1,8.5],['F8','F8',1,8.5],U*0.5,['F9','F9',1,8.5],['F10','F10',1,8],['F11','F11',1,8],['F12','F12',1,8]]);
+       row(ROW_Y[0],NAV_X,[['PrintScreen','Prt',1,7.5],['ScrollLock','Scr',1,7.5],['Pause','Pau',1,7.5]]);
+       // Row 1: Number row
+       row(ROW_Y[1],PAD,[['Backquote','`'],['Digit1','1'],['Digit2','2'],['Digit3','3'],['Digit4','4'],['Digit5','5'],['Digit6','6'],['Digit7','7'],['Digit8','8'],['Digit9','9'],['Digit0','0'],['Minus','-'],['Equal','='],['Backspace','Bksp',2,8]]);
+       row(ROW_Y[1],NAV_X,[['Insert','Ins',1,7.5],['Home','Hom',1,7.5],['PageUp','PgU',1,7.5]]);
+       row(ROW_Y[1],NUM_X,[['NumLock','Num',1,7.5],['NumpadDivide','/'],['NumpadMultiply','*'],['NumpadSubtract','-']]);
+       // Row 2: QWERTY row
+       row(ROW_Y[2],PAD,[['Tab','Tab',1.5,8],['KeyQ','Q'],['KeyW','W'],['KeyE','E'],['KeyR','R'],['KeyT','T'],['KeyY','Y'],['KeyU','U'],['KeyI','I'],['KeyO','O'],['KeyP','P'],['BracketLeft','['],['BracketRight',']'],['Backslash','\\',1.5]]);
+       row(ROW_Y[2],NAV_X,[['Delete','Del',1,7.5],['End','End',1,7.5],['PageDown','PgD',1,7.5]]);
+       row(ROW_Y[2],NUM_X,[['Numpad7','7'],['Numpad8','8'],['Numpad9','9'],['NumpadAdd','+',1,10,2]]);
+       // Row 3: Home row
+       row(ROW_Y[3],PAD,[['CapsLock','Caps',1.75,8],['KeyA','A'],['KeyS','S'],['KeyD','D'],['KeyF','F'],['KeyG','G'],['KeyH','H'],['KeyJ','J'],['KeyK','K'],['KeyL','L'],['Semicolon',';'],['Quote',"'"],['Enter','Enter',2.25,8.5]]);
+       row(ROW_Y[3],NUM_X,[['Numpad4','4'],['Numpad5','5'],['Numpad6','6']]);
+       // Row 4: Bottom alpha row + Up Arrow
+       row(ROW_Y[4],PAD,[['ShiftLeft','Shift',2.25,8.5],['KeyZ','Z'],['KeyX','X'],['KeyC','C'],['KeyV','V'],['KeyB','B'],['KeyN','N'],['KeyM','M'],['Comma',','],['Period','.'],['Slash','/'],['ShiftRight','Shift',2.75,8.5]]);
+       row(ROW_Y[4],NAV_X+U,[['ArrowUp','↑',1,11]]);
+       row(ROW_Y[4],NUM_X,[['Numpad1','1'],['Numpad2','2'],['Numpad3','3'],['NumpadEnter','Ent',1,7.5,2]]);
+       // Row 5: Modifiers + Spacebar + Left/Down/Right + Numpad 0/.
+       row(ROW_Y[5],PAD,[['ControlLeft','Ctrl',1.25,8],['MetaLeft','Win',1.25,8],['AltLeft','Alt',1.25,8],['Space','Space',6.25,8.5],['AltRight','Alt',1.25,8],['Fn','Fn',1.25,8],['ContextMenu','Menu',1.25,7],['ControlRight','Ctrl',1.25,8]]);
+       row(ROW_Y[5],NAV_X,[['ArrowLeft','←',1,11],['ArrowDown','↓',1,11],['ArrowRight','→',1,11]]);
+       row(ROW_Y[5],NUM_X,[['Numpad0','0',2],['NumpadDecimal','.']]);
+       const VW=NUM_X+4*U+PAD-G,VH=ROW_Y[5]+U+PAD-G;
+       const rects=keys.map(([x,y,w,h,code,label,fs])=>{
+        const act=keyAct[code];
+        const col=act?actCol[act]:altCodes.has(code)?'#ffffff24':'#ffffff0d';
+        const stroke=act?actCol[act]:altCodes.has(code)?'#ffffff66':'#ffffff2c';
+        const textCol=act?'#09100b':altCodes.has(code)?'#f4f6f3':'#c8d0ca';
+        const title=act?'<title>'+W(act)+' ('+escapeText(displayKey(code))+')</title>':'';
+        return '<g>'+title+'<rect x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+w.toFixed(1)+'" height="'+h.toFixed(1)+'" rx="3" fill="'+col+'" stroke="'+stroke+'"/><text x="'+(x+w/2).toFixed(1)+'" y="'+(y+h/2).toFixed(1)+'" font-size="'+fs+'" fill="'+textCol+'" stroke="none" text-anchor="middle" dominant-baseline="central">'+escapeText(label)+'</text></g>';
+       }).join('');
+       const legend=[['Throttle','KeyW'],['Brake','KeyS'],['Left','KeyA'],['Right','KeyD'],['Handbrake','Space'],['Wipers','KeyE'],['Shift down','KeyZ'],['Shift up','KeyX']].map(([label,def])=>'<b><i style="background:'+actCol[label]+'"></i><kbd>'+escapeText(displayKey(def))+'</kbd>'+W(label)+'</b>').join('');
+       return '<div class="wKeyBoard" dir="ltr"><svg viewBox="0 0 '+VW.toFixed(0)+' '+VH.toFixed(0)+'" aria-label="Full 104-key keyboard"><rect x="2" y="2" width="'+(VW-4).toFixed(0)+'" height="'+(VH-4).toFixed(0)+'" rx="7" fill="#0d130f" stroke="#ffffff33"/>'+rects+'</svg><div class="wKeyLegend">'+legend+'</div></div>';
+      }
       function diagram(){
        const gp=category!==1&&glyph()==='Gamepad',touch=category!==1&&glyph()==='Touch';
+       if(!gp&&!touch)return fullKeyboardSVG();
        const shape=gp?'<path d="M89 56Q54 65 36 180Q31 233 70 222L126 175H234L290 222Q329 232 324 180Q306 65 270 56Q233 39 211 61H149Q121 40 89 56ZM90 104v25h-25v16h25v25h17v-25h25v-16h-25v-25Z"/><circle cx="130" cy="88" r="19"/><circle cx="211" cy="143" r="19"/><path d="M164 85h9m15 0h9"/>'+['#8ada88','#ff8580','#92caff','#ffd977'].map((c,i)=>'<circle cx="'+[259,282,236,259][i]+'" cy="'+[124,101,101,78][i]+'" r="9" stroke="'+c+'"/>').join(''):
-       touch?'<rect x="17" y="53" width="326" height="161" rx="18"/><path d="M32 72h295v123H32zM49 160h39m-29-12-12 12 12 12m19-24 12 12-12 12M135 159h18m24 0h18m-9-9v18M243 175v-26m37 26v-43"/>':
-       '<path d="M10 54H350V211H10Z"/>'+[0,1,2].map(j=>Array.from({length:8},(_,i)=>'<rect x="'+(24+i*40)+'" y="'+(66+j*34)+'" width="32" height="26" '+([[1],[0,1,2],[0,1]][j].includes(i)?'fill="#9bb8a588"':'')+'/>').join('')).join('')+'<rect x="83" y="169" width="190" height="30"/>';
+       '<rect x="17" y="53" width="326" height="161" rx="18"/><path d="M32 72h295v123H32zM49 160h39m-29-12-12 12 12 12m19-24 12 12-12 12M135 159h18m24 0h18m-9-9v18M243 175v-26m37 26v-43"/>';
        const pairs=[['Brake',30,76,0],['Steering',50,126,0],['Gears',78,178,0],['Throttle',318,76,1],['Wipers',297,125,1],['Handbrake',273,178,1]];
        return '<div class="wDiagram" dir="ltr"><svg viewBox="0 0 780 260" aria-hidden="true"><g stroke="var(--line)">'+pairs.map(([,x,y,r],i)=>'<path d="M'+(x+210)+' '+y+'H'+(r?571:207)+'L'+(r?590:186)+' '+(55+i%3*75)+'H'+(r?610:169)+'"/>').join('')+'</g><g transform="translate(210 0)">'+shape+'</g></svg>'+pairs.map(([k,,,r],i)=>'<span style="'+(r?'right':'left')+':1%;top:'+(20+i%3*29)+'%">'+W(k)+'</span>').join('')+'</div>'
       }
+      let lastPreviewKey='';
       function preview(){
        const panel=get('wPreview');if(!panel)return;
        const c=cats[category];
-       panel.className='';panel.replaceChildren();
        const stage=tab===0&&['rally','sprint','play','restart','back','map'].includes(c.icon);
-       panel.hidden=(tab===6&&category===4)||tab===4||c.icon==='access'||(tab===2&&category===2)||(stage&&(c.icon==='sprint'||inRun()&&!endless||c.icon==='map'));
-       if(panel.hidden)return;
+       const hide=(tab===6&&category===4)||tab===4||c.icon==='access'||(tab===2&&category===2)||(stage&&(c.icon==='sprint'||inRun()&&!endless||c.icon==='map'));
+       const pkey=hide?'hide':stage?'stage:'+(c.icon==='sprint'||inRun()&&!endless?'sprint':'rally'):tab===1?'track:'+category:tab===2&&category<2?'axle:'+powertrain.setup.layout:tab===3?'diag:'+category+':'+glyph()+':'+JSON.stringify(prefs.bindings):tab===5?'audio:'+get('volume').value+':'+read('motor'):tab+':'+category+':'+c.icon;
+       if(pkey===lastPreviewKey&&panel.children.length)return;
+       lastPreviewKey=pkey;
+       panel.hidden=hide;
+       if(panel.hidden){panel.className='';panel.replaceChildren();return}
+       panel.className='';panel.replaceChildren();
        if(stage){
          panel.className='wStage';
          const photo=new Image();
