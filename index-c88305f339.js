@@ -44894,7 +44894,12 @@ void main() {
     if (routes.has(def.id)) return routes.get(def.id);
     try {
       if (!roadWorker) {
-        const src = build.toString() + "\nonmessage=({data})=>postMessage([data.id,buildRoute(data)])";
+        const src = build.toString() + `
+        onmessage = ({data}) => {
+          const route = buildRoute(data);
+          const {X,Y,A,E,bounds,inside} = route;
+          postMessage([data.id,route], [X,Y,A,E,...bounds,...inside].map(col => col.buffer));
+        };`;
         const url = URL.createObjectURL(new Blob([src], {type:"text/javascript"}));
         try { roadWorker = new Worker(url); } finally { URL.revokeObjectURL(url); }
         roadWorker.onmessage = ({data:[id,result]}) => {
@@ -49030,338 +49035,27 @@ function mobileVisibility(scene, groups, casters) {
 
     // ── Iconic Rally Tracks Catalog (track, surrounding trees, lights & soil/weather only) ──
     const RALLY_TRACKS = [
-      {
-        id: "turini",
-        name: "Col de Turini",
-        location: "Monte Carlo, France",
-        surface: "Patchy alpine tarmac · black ice",
-        lighting: "Crisp alpine night · cool LED & sodium",
-        halfWidth: 4.25,
-        lampSpacing: 38,
-        lampRatio: 0.34,
-        lampA: [0.76, 0.90, 1.12],
-        lampB: [1.44, 0.78, 0.30],
-        fogA: [0.78, 0.92, 1.16],
-        fogB: [1.48, 0.76, 0.28],
-        bulbA: [7.8, 9.2, 11.2],
-        bulbB: [11.8, 6.2, 2.2],
-        headTint: [0.95, 0.98, 1.06],
-        skyAmbient: [0.020, 0.028, 0.048],
-        skyTint: [0.68, 0.88, 1.32],
-        skyBase: 0.34,
-        fogAir: [0.00025, 0.00045, 0.00095],
-        fogClear: [0.0012, 0.0018, 0.0032],
-        fogDens: 0.88,
-        // Dark alpine grey asphalt + glistening black ice + wet rocky frosted verges
-        roadAlbedo: [0.13, 0.15, 0.18],
-        rutAlbedo: [0.08, 0.09, 0.12],
-        bankAlbedo: [0.36, 0.39, 0.44],
-        floorAlbedo: [0.22, 0.25, 0.29],
-        surfaceMix: [1.0, 0.55, 1.0, 3.0],
-        bankScale: 0.26,
-        rutScale: 0.0,
-        groundMist: 0.16,
-        foliageTint: [0.28, 0.42, 0.40],
-        needleRGB: [38, 56, 48],
-        barkTint: [0.82, 0.80, 0.80],
-        barkRGB: [104, 92, 84],
-        treeSnowKeep: 0.24,
-        treeOffset: -0.45,
-        precip: [0.36, 1.15, 1.1, 0.0],
-        sprayTint: [0.84, 0.88, 0.96],
-        sprayLevel: 0.42,
-        glassRate: 0.24,
-        glassSnow: 0,
-        muBase: 0.75,
-        iceDip: 0.22,
-        dragBase: 0.009,
-        loosePenalty: 0.12,
-        roughScale: 0.28,
-      },
-      {
-        id: "ouninpohja",
-        name: "Ouninpohja",
-        location: "Rally Finland",
-        surface: "Fast golden packed gravel · blind crests",
-        lighting: "Nordic twilight · spruce & Scots pine",
-        halfWidth: 5.30,
-        lampSpacing: 54,
-        lampRatio: 0.32,
-        lampA: [0.88, 0.96, 1.08],
-        lampB: [1.38, 0.88, 0.44],
-        fogA: [0.90, 0.98, 1.10],
-        fogB: [1.42, 0.86, 0.40],
-        bulbA: [8.4, 9.1, 10.2],
-        bulbB: [11.2, 7.0, 3.4],
-        headTint: [1.0, 0.92, 0.78],
-        skyAmbient: [0.088, 0.098, 0.120],
-        skyTint: [0.88, 1.02, 1.32],
-        skyBase: 0.58,
-        fogAir: [0.0014, 0.0020, 0.0036],
-        fogClear: [0.0036, 0.0048, 0.0074],
-        fogDens: 0.78,
-        roadAlbedo: [0.58, 0.43, 0.25],
-        rutAlbedo: [0.33, 0.22, 0.12],
-        bankAlbedo: [0.22, 0.36, 0.14],
-        floorAlbedo: [0.13, 0.23, 0.09],
-        surfaceMix: [0.0, 0.0, 0.0, 0.0],
-        bankScale: 0.28,
-        rutScale: 0.42,
-        groundMist: 0.0,
-        foliageTint: [0.36, 0.62, 0.30],
-        needleRGB: [44, 78, 36],
-        barkTint: [1.08, 0.76, 0.54],
-        barkRGB: [138, 92, 62],
-        treeSnowKeep: 0.0,
-        treeOffset: 0.45,
-        precip: [0.0, 0.8, 0.6, 1.0],
-        sprayTint: [0.96, 0.78, 0.50],
-        sprayLevel: 0.78,
-        glassRate: 0.0,
-        glassSnow: 0,
-        muBase: 0.71,
-        iceDip: 0.0,
-        dragBase: 0.010,
-        loosePenalty: 0.11,
-        roughScale: 0.48,
-      },
-      {
-        id: "fafe",
-        name: "Fafe",
-        location: "Rally Portugal",
-        surface: "Red terracotta clay dirt · crest jump",
-        lighting: "Warm golden hour & dusty amber",
-        halfWidth: 4.95,
-        lampSpacing: 46,
-        lampRatio: 0.76,
-        lampA: [1.04, 0.90, 0.70],
-        lampB: [1.74, 0.72, 0.16],
-        fogA: [1.06, 0.92, 0.72],
-        fogB: [1.80, 0.70, 0.15],
-        bulbA: [9.4, 8.2, 6.4],
-        bulbB: [14.0, 5.8, 1.4],
-        headTint: [1.06, 0.88, 0.62],
-        skyAmbient: [0.115, 0.075, 0.044],
-        skyTint: [1.46, 0.90, 0.56],
-        skyBase: 0.52,
-        fogAir: [0.0024, 0.0011, 0.00045],
-        fogClear: [0.0074, 0.0036, 0.0013],
-        fogDens: 0.82,
-        roadAlbedo: [0.68, 0.30, 0.12],
-        rutAlbedo: [0.34, 0.13, 0.05],
-        bankAlbedo: [0.46, 0.34, 0.15],
-        floorAlbedo: [0.26, 0.22, 0.10],
-        surfaceMix: [0.0, 0.0, 0.0, 0.0],
-        bankScale: 0.30,
-        rutScale: 0.72,
-        groundMist: 0.0,
-        foliageTint: [0.48, 0.56, 0.28],
-        needleRGB: [54, 66, 32],
-        barkTint: [1.05, 0.80, 0.58],
-        barkRGB: [128, 96, 70],
-        treeSnowKeep: 0.0,
-        treeOffset: 0.65,
-        precip: [0.0, 0.7, 0.5, 1.0],
-        sprayTint: [1.18, 0.58, 0.26],
-        sprayLevel: 0.95,
-        glassRate: 0.0,
-        glassSnow: 0,
-        muBase: 0.65,
-        iceDip: 0.0,
-        dragBase: 0.012,
-        loosePenalty: 0.13,
-        roughScale: 0.62,
-      },
-      {
-        id: "acropolis",
-        name: "Acropolis / Argolis",
-        location: "Greece",
-        surface: "Rough pale limestone gravel · rocky",
-        lighting: "Warm Mediterranean dusk & sodium-amber",
-        halfWidth: 4.55,
-        lampSpacing: 50,
-        lampRatio: 0.78,
-        lampA: [1.05, 0.96, 0.78],
-        lampB: [1.74, 0.70, 0.14],
-        fogA: [1.06, 0.98, 0.80],
-        fogB: [1.80, 0.68, 0.14],
-        bulbA: [9.6, 8.9, 7.2],
-        bulbB: [14.0, 5.6, 1.3],
-        headTint: [1.04, 0.92, 0.72],
-        skyAmbient: [0.108, 0.086, 0.052],
-        skyTint: [1.34, 1.04, 0.66],
-        skyBase: 0.50,
-        fogAir: [0.0020, 0.0014, 0.00068],
-        fogClear: [0.0056, 0.0040, 0.0019],
-        fogDens: 0.76,
-        roadAlbedo: [0.76, 0.63, 0.41],
-        rutAlbedo: [0.50, 0.38, 0.22],
-        bankAlbedo: [0.56, 0.44, 0.26],
-        floorAlbedo: [0.34, 0.27, 0.16],
-        surfaceMix: [0.0, 0.0, 0.0, 0.0],
-        bankScale: 0.34,
-        rutScale: 0.85,
-        groundMist: 0.0,
-        foliageTint: [0.56, 0.60, 0.38],
-        needleRGB: [66, 74, 46],
-        barkTint: [1.04, 0.94, 0.80],
-        barkRGB: [126, 114, 96],
-        treeSnowKeep: 0.0,
-        treeOffset: 1.65,
-        precip: [0.0, 0.7, 0.5, 1.0],
-        sprayTint: [1.12, 0.96, 0.72],
-        sprayLevel: 0.88,
-        glassRate: 0.0,
-        glassSnow: 0,
-        muBase: 0.62,
-        iceDip: 0.0,
-        dragBase: 0.014,
-        loosePenalty: 0.14,
-        roughScale: 0.82,
-      },
-      {
-        id: "sweetlamb",
-        name: "Sweet Lamb",
-        location: "Wales, GB",
-        surface: "Wet muddy forest clay · pouring rain",
-        lighting: "Overcast Welsh slate-teal & fog-amber",
-        halfWidth: 4.70,
-        lampSpacing: 44,
-        lampRatio: 0.40,
-        lampA: [0.74, 0.92, 0.98],
-        lampB: [1.34, 0.80, 0.34],
-        fogA: [0.76, 0.94, 1.00],
-        fogB: [1.38, 0.78, 0.32],
-        bulbA: [7.4, 8.8, 9.2],
-        bulbB: [10.8, 6.2, 2.6],
-        headTint: [0.94, 0.96, 0.88],
-        skyAmbient: [0.068, 0.082, 0.086],
-        skyTint: [0.64, 1.00, 1.06],
-        skyBase: 0.74,
-        fogAir: [0.0009, 0.0017, 0.0019],
-        fogClear: [0.0024, 0.0040, 0.0042],
-        fogDens: 1.24,
-        roadAlbedo: [0.22, 0.16, 0.11],
-        rutAlbedo: [0.07, 0.07, 0.08],
-        bankAlbedo: [0.14, 0.29, 0.12],
-        floorAlbedo: [0.09, 0.18, 0.08],
-        surfaceMix: [0.0, 0.95, 0.0, 0.0],
-        bankScale: 0.30,
-        rutScale: 0.92,
-        groundMist: 0.0,
-        foliageTint: [0.22, 0.48, 0.26],
-        needleRGB: [30, 58, 34],
-        barkTint: [0.68, 0.64, 0.58],
-        barkRGB: [80, 68, 56],
-        treeSnowKeep: 0.0,
-        treeOffset: -0.25,
-        precip: [1.0, 5.2, 6.2, 0.0],
-        rainLook: 1.0,
-        sprayTint: [0.54, 0.49, 0.42],
-        sprayLevel: 0.88,
-        glassRate: 1.45,
-        glassSnow: 0,
-        muBase: 0.57,
-        iceDip: 0.0,
-        dragBase: 0.014,
-        loosePenalty: 0.15,
-        roughScale: 0.55,
-      },
-      {
-        id: "mikawa",
-        name: "Mikawa",
-        location: "Rally Japan",
-        surface: "Narrow wet touge tarmac · dashed lines",
-        lighting: "Crisp fluorescent white & vermilion-orange",
-        halfWidth: 4.05,
-        lampSpacing: 34,
-        lampRatio: 0.48,
-        lampA: [0.82, 0.96, 1.08],
-        lampB: [1.74, 0.46, 0.16],
-        fogA: [0.84, 0.98, 1.10],
-        fogB: [1.80, 0.44, 0.15],
-        bulbA: [8.4, 9.6, 10.6],
-        bulbB: [14.2, 3.8, 1.3],
-        headTint: [0.96, 0.98, 1.05],
-        skyAmbient: [0.020, 0.022, 0.036],
-        skyTint: [0.74, 0.72, 1.28],
-        skyBase: 0.38,
-        fogAir: [0.00042, 0.00038, 0.00095],
-        fogClear: [0.0014, 0.0012, 0.0028],
-        fogDens: 0.98,
-        roadAlbedo: [0.10, 0.11, 0.14],
-        rutAlbedo: [0.06, 0.07, 0.09],
-        bankAlbedo: [0.16, 0.22, 0.13],
-        floorAlbedo: [0.09, 0.15, 0.09],
-        surfaceMix: [1.0, 0.96, 0.0, 1.0],
-        bankScale: 0.22,
-        rutScale: 0.0,
-        groundMist: 0.0,
-        foliageTint: [0.20, 0.44, 0.30],
-        needleRGB: [28, 54, 38],
-        barkTint: [0.74, 0.62, 0.52],
-        barkRGB: [88, 66, 54],
-        treeSnowKeep: 0.0,
-        treeOffset: -0.65,
-        precip: [0.72, 4.5, 5.4, 0.0],
-        rainLook: 1.0,
-        sprayTint: [0.68, 0.72, 0.80],
-        sprayLevel: 0.52,
-        glassRate: 0.92,
-        glassSnow: 0,
-        muBase: 0.79,
-        iceDip: 0.0,
-        dragBase: 0.009,
-        loosePenalty: 0.10,
-        roughScale: 0.22,
-      },
-      {
-        id: "pikespeak",
-        name: "Pikes Peak Hill Climb",
-        location: "Colorado, USA",
-        surface: "Wide paved highway tarmac · double yellow",
-        lighting: "Crystal-clear cobalt twilight · thin alpine air",
-        halfWidth: 5.45,
-        lampSpacing: 58,
-        lampRatio: 0.18,
-        lampA: [0.90, 0.96, 1.14],
-        lampB: [1.14, 0.96, 0.72],
-        fogA: [0.92, 0.98, 1.16],
-        fogB: [1.18, 0.94, 0.68],
-        bulbA: [9.0, 9.6, 11.2],
-        bulbB: [9.6, 7.8, 5.6],
-        headTint: [0.98, 0.99, 1.06],
-        skyAmbient: [0.060, 0.080, 0.128],
-        skyTint: [0.58, 0.88, 1.56],
-        skyBase: 0.32,
-        fogAir: [0.0007, 0.0014, 0.0034],
-        fogClear: [0.0024, 0.0040, 0.0078],
-        fogDens: 0.62,
-        roadAlbedo: [0.20, 0.22, 0.25],
-        rutAlbedo: [0.14, 0.15, 0.17],
-        bankAlbedo: [0.50, 0.38, 0.30],
-        floorAlbedo: [0.32, 0.26, 0.21],
-        surfaceMix: [1.0, 0.18, 0.0, 2.0],
-        bankScale: 0.24,
-        rutScale: 0.0,
-        groundMist: 0.0,
-        foliageTint: [0.32, 0.50, 0.42],
-        needleRGB: [40, 62, 50],
-        barkTint: [0.88, 0.84, 0.80],
-        barkRGB: [112, 96, 82],
-        treeSnowKeep: 0.08,
-        treeOffset: 0.65,
-        precip: [0.0, 1.0, 0.8, 1.0],
-        sprayTint: [0.80, 0.80, 0.78],
-        sprayLevel: 0.0,
-        glassRate: 0.0,
-        glassSnow: 0,
-        muBase: 0.82,
-        iceDip: 0.0,
-        dragBase: 0.009,
-        loosePenalty: 0.10,
-        roughScale: 0.20,
-      }
+      { id: "turini", name: "Col de Turini", code: "FRA", road: "M 70 · La Bollène to the pass",
+        halfWidth: 3.36, lampSpacing: 38, lampRatio: 0.34, density: 0.85, scale: 1.02,
+        needleRGB: [38,56,48], barkRGB: [104,92,84], treeOffset: -0.45, sprayLevel: 0.42 },
+      { id: "ouninpohja", name: "Ouninpohja", code: "FIN", road: "Ouninpohjantie",
+        halfWidth: 3.55, lampSpacing: 54, lampRatio: 0.32, density: 1, scale: 1.13,
+        needleRGB: [44,78,36], barkRGB: [138,92,62], treeOffset: 0.45, sprayLevel: 0.78 },
+      { id: "fafe", name: "Fafe", code: "PRT", road: "Confurco · Pedreira",
+        halfWidth: 3.17, lampSpacing: 46, lampRatio: 0.76, density: 0.36, scale: 0.58,
+        needleRGB: [54,66,32], barkRGB: [128,96,70], treeOffset: 0.65, sprayLevel: 0.95 },
+      { id: "acropolis", name: "Acropolis / Argolis", code: "GRC", road: "Argolis · Mountain descent",
+        halfWidth: 2.98, lampSpacing: 50, lampRatio: 0.78, density: 0.13, scale: 0.35,
+        needleRGB: [66,74,46], barkRGB: [126,114,96], treeOffset: 1.65, sprayLevel: 0.88 },
+      { id: "sweetlamb", name: "Sweet Lamb", code: "GBR", road: "Sweet Lamb · Forest descent",
+        halfWidth: 3.08, lampSpacing: 44, lampRatio: 0.4, density: 0.66, scale: 0.84,
+        needleRGB: [30,58,34], barkRGB: [80,68,56], treeOffset: -0.25, sprayLevel: 0.88 },
+      { id: "mikawa", name: "Mikawa", code: "JPN", road: "Route 363 · Lake Mikawa",
+        halfWidth: 2.83, lampSpacing: 34, lampRatio: 0.48, density: 0.96, scale: 1.18,
+        needleRGB: [28,54,38], barkRGB: [88,66,54], treeOffset: -0.65, sprayLevel: 0.52 },
+      { id: "pikespeak", name: "Pikes Peak Hill Climb", code: "USA", road: "Pikes Peak Hwy · Upper climb",
+        halfWidth: 4.05, lampSpacing: 58, lampRatio: 0.18, density: 0.65, scale: 0.86,
+        needleRGB: [40,62,50], barkRGB: [112,96,82], treeOffset: 0.65, sprayLevel: 0 }
     ];
     function parseTrackHash(hash) {
       const m = /^#track=([a-z0-9]+)&mode=(loop|endless)(?:&seed=([0-9a-f]{8}))?$/i.exec(hash || "");
@@ -49370,26 +49064,11 @@ function mobileVisibility(scene, groups, casters) {
       if (!def) return null;
       return { def, mode: m[2].toLowerCase(), seed: m[3] ? parseInt(m[3], 16) : null };
     }
-    const roads = window.STAGE_ROADS;
-    // Width, ambient RGB, haze RGB, tree density, tree scale, country, road, short surface
-    const settings={
-      turini:[3.36,[.048,.067,.12],[.016,.029,.062],.85,1.02,'FRA','M 70 · La Bollène to the pass','Ice / asphalt'],
-      ouninpohja:[3.55,[.34,.34,.31],[.19,.25,.31],1,1.13,'FIN','Ouninpohjantie','Packed gravel'],
-      fafe:[3.17,[.49,.29,.16],[.38,.19,.093],.36,.58,'PRT','Confurco · Pedreira','Red clay'],
-      acropolis:[2.98,[.63,.51,.38],[.32,.32,.3],.13,.35,'GRC','Argolis · Mountain descent','Limestone'],
-      sweetlamb:[3.08,[.17,.223,.236],[.108,.148,.167],.66,.84,'GBR','Sweet Lamb · Forest descent','Wet mud'],
-      mikawa:[2.83,[.045,.067,.074],[.013,.03,.033],.96,1.18,'JPN','Route 363 · Lake Mikawa','Wet asphalt'],
-      pikespeak:[4.05,[.4,.46,.59],[.14,.22,.36],.65,.86,'USA','Pikes Peak Hwy · Upper climb','Asphalt']
-    };
-    for(const d of RALLY_TRACKS){
-      const [halfWidth,skyAmbient,fogAir,density,scale,code,road,short]=settings[d.id];
-      Object.assign(d,{halfWidth,skyAmbient,fogAir,density,scale,code,road,short,route:roads[d.id],location:road,
-        fogClear:fogAir.map(n=>n*.34),fogDens:d.id==='sweetlamb'?.88:d.id==='mikawa'?.68:.40});
-    }
     for(const d of RALLY_TRACKS){
       // Keep all map geometry, elevation, widths, trees, lamps and pace notes unchanged,
       // while using the exact snow, fog, lighting, weather and surface from Severny Les.
       Object.assign(d,{
+        location:d.road,route:window.STAGE_ROADS[d.id],
         roadAlbedo:null,rutAlbedo:null,bankAlbedo:null,floorAlbedo:null,
         surfaceMix:[0.0,0.0,0.0,0.0],groundMist:1.0,
         glassRate:1.0,glassSnow:1,rainLook:0.0,
@@ -49414,31 +49093,34 @@ function mobileVisibility(scene, groups, casters) {
     function buildRoute(def){
       // Signed cross-track distance x and WGS84 chainage s form the local driving frame.
       const {points,length:L,elevation:H}=def.route,N=Math.ceil(L),step=L/N;
-      const X=[],Y=[],A=[],E=[],rawX=[],rawY=[];
+      const column = () => new Float64Array(N + 1);
+      const X=column(),Y=column(),A=column(),E=column(),rawX=column(),rawY=column();
       for(let i=0,j=0;i<=N;i++){
         const m=i*step;
         while(j<points.length-2&&points[j+1][0]<m)j++;
         const a=points[j],b=points[j+1],t=(m-a[0])/(b[0]-a[0]);
-        rawX.push(a[1]+(b[1]-a[1])*t);rawY.push(a[2]+(b[2]-a[2])*t);
+        rawX[i]=a[1]+(b[1]-a[1])*t;rawY[i]=a[2]+(b[2]-a[2])*t;
         const h=i*(H.length-1)/N,q=Math.min(H.length-2,Math.floor(h));
-        E.push(H[q]+(H[q+1]-H[q])*(h-q)-H[0]);
+        E[i]=H[q]+(H[q+1]-H[q])*(h-q)-H[0];
       }
+      const kernel = Array.from({length:11}, (_,i) => Math.exp(-((i-5)**2)/6));
+      const weight = kernel.reduce((a,b) => a+b, 0);
       function blur(arr,i){
-        let sum=0,weight=0;
+        let sum=0;
         for(let a=-5;a<=5;a++){
           const j=i+a,v=j<0?arr[0]+j*(arr[1]-arr[0]):j>N?arr[N]+(j-N)*(arr[N]-arr[N-1]):arr[j];
-          const k=Math.exp(-a*a/6);sum+=k*v;weight+=k;
+          sum+=kernel[a+5]*v;
         }return sum/weight;
       }
-      for(let i=0;i<=N;i++){X.push(blur(rawX,i));Y.push(blur(rawY,i))}
+      for(let i=0;i<=N;i++){X[i]=blur(rawX,i);Y[i]=blur(rawY,i)}
       for(let i=0;i<=N;i++){
         const l=Math.max(i-1,0),r=Math.min(i+1,N);
         let a=Math.atan2(X[r]-X[l],Y[r]-Y[l]);
         if(i)a+=Math.round((A[i-1]-a)/(2*Math.PI))*2*Math.PI;
-        A.push(a);
+        A[i]=a;
       }
       const bends=[];
-      const bounds=[[],[]];
+      const bounds=[column(),column()];
       for(let i=0;i<=N;i++){
         let l=66,r=66;
         const cs=Math.cos(A[i]),sn=Math.sin(A[i]);
@@ -49456,7 +49138,7 @@ function mobileVisibility(scene, groups, casters) {
           const limit=.93*span/turn;
           if(limit>0)r=Math.min(r,limit);else l=Math.min(l,-limit);
         }
-        bounds[0].push(Math.max(.38,l));bounds[1].push(Math.max(.38,r));
+        bounds[0][i]=Math.max(.38,l);bounds[1][i]=Math.max(.38,r);
       }
       // Limit the rate at which adjacent cross sections diverge, including at lap seams.
       for(const arr of bounds){
@@ -49471,8 +49153,8 @@ function mobileVisibility(scene, groups, casters) {
         for(let i=N-1;i>=0;i--)a[i]=Math.min(a[i],a[i+1]+.26);
         return a;
       });
+      const delta=j=>A[Math.min(N,j+6)]-A[Math.max(0,j-6)];
       for(let i=2;i<N-2;){
-        const delta=j=>A[Math.min(N,j+6)]-A[Math.max(0,j-6)];
         if(Math.abs(delta(i))<.067){i++;continue}
         const direction=Math.sign(delta(i)),start=i;
         let peak=i;
@@ -49514,7 +49196,9 @@ function mobileVisibility(scene, groups, casters) {
         const lap=Math.floor(s/L),m=s-lap*L,h=sample(A,m),sn=Math.sin(h),cs=Math.cos(h),ox=sample(X,m),oy=sample(Y,m);
         const ct=Math.cos(turn),st=Math.sin(turn),heading=h+lap*turn;
         for(let j=-160;j<=160;j++){
-          const q=m+j,mm=q<0?q+L:q>L?q-L:q;let x=sample(X,mm),y=sample(Y,mm);
+          const q=m+j,mm=q<0?q+L:q>L?q-L:q;
+          const p=mm/step,i=Math.min(N-1,Math.floor(p)),t=p-i;
+          let x=X[i]+(X[i+1]-X[i])*t, y=Y[i]+(Y[i+1]-Y[i])*t;
           if(q<0){const dx=x-X[N],dy=y-Y[N];x=X[0]+ct*dx-st*dy;y=Y[0]+st*dx+ct*dy}
           if(q>L){const dx=x-X[0],dy=y-Y[0];x=X[N]+ct*dx+st*dy;y=Y[N]-st*dx+ct*dy}
           const a=angle(s+j)-heading,off=(j+160)*4;
