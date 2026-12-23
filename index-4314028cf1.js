@@ -57732,7 +57732,11 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.68,str
       const aspect = Math.max(5 / 6, innerWidth / Math.max(1,innerHeight));
       if (!handheld) {
         const size = desktopRenderSize(percent);
-        if (innerWidth < innerHeight) size.height = size.width;
+        if (aspect < 1) {
+          // Fit the same portrait canvas as touch devices at the desktop pixel budget.
+          size.width = Math.max(1, Math.round(size.width * Math.sqrt(aspect)));
+          size.height = Math.round(size.width / aspect);
+        }
         return size;
       }
       const budget = phonePixels(percent);
@@ -57759,8 +57763,8 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.68,str
       const aspect = width / height;
       const wide = lightPhone && !recording && aspect >= designAspect && visibleFrame.y > 0;
       cam.aspect = wc.aspect = aspect;
-      // Gradually bring the windshield closer on tall phones. Leave landscape and exports alone.
-      portraitFit = handheld && !recording ? smoothEdge(0, .35, 1 - innerWidth / Math.max(1, innerHeight)) : 0;
+      // Use window proportions for every input type. Keep landscape and exports unchanged.
+      portraitFit = !recording && innerWidth < innerHeight ? smoothEdge(0, .35, 1 - innerWidth / Math.max(1, innerHeight)) : 0;
       const lensScale = Math.min(1, designAspect / aspect);
       u.sensorCrop.value.set(aspect / designAspect * lensScale, lensScale);
       applyDriveProjection(activeFocal);
