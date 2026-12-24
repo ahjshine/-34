@@ -46643,7 +46643,8 @@ function mobileVisibility(scene, groups, casters) {
             const base = (profile ? profile.center(level2) : tempScale.set(0, 0, 0)).applyMatrix4(mat);
             const flare = 1 + 0.22 * Math.max(0, Math.min(1, (0.65 - level2) / 0.45));
             const trunkRadius = profile ? profile.radius * (1 - level2 / profile.height) * flare + 0.018 : 0.14;
-            registerTree(base.x, -base.z, r * trunkRadius, trees);
+            // Streamed instance matrices are block-local. Physics uses route stations.
+            registerTree(base.x, (streaming ? s0 : 0) - base.z, r * trunkRadius, streaming ? trees : null);
           }
           if (streaming) {
             const mesh = meshes[kind][0];
@@ -46826,7 +46827,7 @@ function mobileVisibility(scene, groups, casters) {
                 const wx = mat[b + 12], wz = mat[b + 14] + zOff, rx = wx - x, rz = wz - z, d2 = rx * rx + rz * rz;
                 if (d2 > maxRange * maxRange) continue;
                 if (kind < 9) {
-                  const nearRoad = Math.abs(wx - roadX2(-wz)) < 12.5;
+                  const nearRoad = Math.abs(wx - roadX2(worldOriginS - wz)) < 12.5;
                   const radius = nearRoad ? 22 : 13;
                   const pad = (nearRoad ? 6 : 4) + 1.6;
                   const hasDetail = d2 < (radius + pad) ** 2, hasCard = d2 > (radius - pad) ** 2;
@@ -46942,7 +46943,9 @@ function mobileVisibility(scene, groups, casters) {
       snowCentre = centre;
       snowProfile.needsUpdate = true;
     }
+    // Convert render coordinates back to route stations for terrain sampling.
     const snowTerrainGLSL = `
+ uniform float snowOrigin;
  uniform highp sampler2D centreline;
  vec4 snowPath(float s){
    int i=int(floor(s))+128;
@@ -46953,7 +46956,7 @@ function mobileVisibility(scene, groups, casters) {
    return mix(a,b,fract(s));
  }
  float snowBase(vec2 xz){
-   vec4 row=snowPath(-xz.y);
+   vec4 row=snowPath(snowOrigin-xz.y);
    float off=xz.x-row.x;
    if(abs(off)>8.)off=sign(off)*(8.+4.*tanh((abs(off)-8.)*.25));
    return row.y+row.z*off;
@@ -47089,11 +47092,13 @@ function mobileVisibility(scene, groups, casters) {
         span.mesh = mesh;
       }
       plane.dispose();
+      const localWindOrigin = { value: 0 };
       return {
-        maps: { powderGrid: { value: target.texture }, windOrigin: origin, windCentre, centreline },
+        maps: { powderGrid: { value: target.texture }, windOrigin: localWindOrigin, windCentre, centreline },
         update(renderer2, s, t) {
           if (endless) setWidth(s);
           origin.value = Math.floor(s * 16) * 0.0625 - 20;
+          localWindOrigin.value = origin.value - worldOriginS;
           time.value = t;
           const pixel = 54.4 / 480;
           windCentre.value = Math.round(roadX2(origin.value + 40) / pixel) * pixel;
@@ -49721,7 +49726,7 @@ vec3 lanternProject(vec3 p){
       }
       const start = roadStation(m + 36);
       const radius = 15.4;
-      k.set(start, roadElevation(start), radius * 1.52, strength / radius);
+      k.set(start - worldOriginS, roadElevation(start), radius * 1.52, strength / radius);
     }
     function lanternOpticalCentre(v) {
       const k = lanternArc.value, d = -v.z - k.x;
@@ -49968,7 +49973,7 @@ vec3 winterFog(vec3 c,vec3 p) {
  
  return c*through+haze+air*(1.-through);
 }`;
-    const lightUniforms = { beamMap: { value: staticAsset("lowBeam", reflectorMap) }, clearing: { value: 0 }, airTime: { value: 0 }, fogLimit: { value: stageVisibility }, car: { value: V() }, aim: { value: V() }, beamUp: { value: V(0, 1, 0) }, lamps: { value: Array.from({ length: 6 }, () => new T.Vector4()) }, skyGlow: { value: 1 },
+    const lightUniforms = { snowOrigin: { value: 0 }, beamMap: { value: staticAsset("lowBeam", reflectorMap) }, clearing: { value: 0 }, airTime: { value: 0 }, fogLimit: { value: stageVisibility }, car: { value: V() }, aim: { value: V() }, beamUp: { value: V(0, 1, 0) }, lamps: { value: Array.from({ length: 6 }, () => new T.Vector4()) }, skyGlow: { value: 1 },
       lampColA: { value: new T.Vector3(...(trackDef?.lampA || [0.84, 0.888, 0.966])) },
       lampColB: { value: new T.Vector3(...(trackDef?.lampB || [1.47, 0.69, 0.198])) },
       lampFogA: { value: new T.Vector3(...(trackDef?.fogA || [0.86, 0.917, 1.0])) },
@@ -55806,7 +55811,7 @@ vec3 wetLight(vec3 point,vec3 ray,vec2 slope,vec3 fine,vec4 moist,float trace,fl
           const lamp = st.sorted[j], slot = wetSource[j];
           slot.w = 0;
           wetSpectrum[j].w = 0;
-          if (!lamp || lamp.w < 0 || lamp.disabled || abs(lamp.z + st.s) > 44) continue;
+          if (!lamp || lamp.w < 0 || lamp.disabled || abs(lamp.z + (st.s - worldOriginS)) > 44) continue;
           local.set(lamp.x, lamp.y + 0.055, lamp.z);
           lanternOpticalCentre(local).applyMatrix4(toCabin);
           const d2 = (local.x - 0.33) ** 2 + (local.y - 1.12) ** 2 + (local.z + 0.91) ** 2;
@@ -56636,6 +56641,7 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.68,str
     vec3 cell=nearFlake?vec3(13.,10.,15.):vec3(28.,14.,38.);
     q=vec3(x*cell.x+time*gust,y*cell.y-time*fall,cell.z*z);
     q.x+=cell.x*floor((car.x-q.x+.5*cell.x)/cell.x);
+    q.z+=mod(snowOrigin,cell.z);
     q.z+=cell.z*floor((car.z-q.z+(nearFlake?4.5:10.))/cell.z);
     float ground=snowBase(q.xz);
     q.y=ground+mod(q.y-ground,cell.y);
@@ -56666,6 +56672,7 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.68,str
     vec3 cell=nearFlake?vec3(21.,7.,23.):vec3(48.,13.,65.);
     q=vec3(x*cell.x+time*.384+.40*sin(phase),y*cell.y-time*fall,cell.z*z);
     q.x+=cell.x*floor((car.x-q.x+.5*cell.x)/cell.x);
+    q.z+=mod(snowOrigin,cell.z);
     q.z+=cell.z*floor((car.z-q.z+(nearFlake?7.:16.))/cell.z);
     float ground=snowBase(q.xz);
     q.y=ground+mod(q.y-ground,cell.y);
@@ -56725,7 +56732,10 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.68,str
    float thin=precipMode.z>2.?0.28:1.;
    v.xy+=dir*(position.x*(radius+len)-len*.17)+vec2(-dir.y,dir.x)*position.y*radius*thin;
    alpha*=clamp(radius/(radius+len)*2.1,.16,1.)*smoothstep(.55,1.42,-v.z);`}
-  }else v.xy+=position.xy*radius;
+  }else {
+    // The streak fade has already reached zero at this distance.
+    alpha=0.;
+  }
   gl_Position=projectionMatrix*v;
   if(alpha<.001)gl_Position=vec4(3.,3.,1.,1.);
  }`, fragmentShader: `
@@ -57815,17 +57825,20 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
     }
     const updateLanternWords = createLanternWords(T, world);
     let lastFrameStation = NaN;
-    function updateScene(st) {
+    function syncFrameOrigin(st) {
       const nextOrigin = endless ? Math.floor(st.s / 256) * 256 : 0;
       if (nextOrigin !== worldOriginS) {
         const originDelta = nextOrigin - worldOriginS;
         worldOriginS = nextOrigin;
+        lightUniforms.snowOrigin.value = worldOriginS;
         updRoad.syncOrigin?.();
         updForest.syncOrigin?.();
         updSnow.shiftOrigin?.(originDelta);
         for (const f of poleFixtures) f.root.position.z += originDelta;
         poleRevision++;
       }
+    }
+    function updateScene(st) {
       if(customTrack){
         const tex=lightUniforms.roadFrames.value;
         if(st.s !== lastFrameStation){
@@ -57867,7 +57880,7 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
         l.z=-(s-worldOriginS)-read(1)+read(3)*l.x;
         l.x=read(0)+read(2)*l.x;
       }
-      st.sorted = customTrack?lightUniforms.lamps.value:sortedLights;
+      st.sorted = lightUniforms.lamps.value;
       const skyMid = customTrack ? customTrack.def.skyBase : 0.45;
       const sky = skyMid + 0.21 * cos(0.031 * s - 0.46) + 0.12 * sin(0.069 * s);
       const skyRGB = customTrack?.def.skyTint || [1, 1, 1];
@@ -57907,6 +57920,8 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
       const t = st.t;
       const priorG = (prior.az ?? 0) / 9.81, curG = (st.az ?? 0) / 9.81;
       setDriveFocal(prior.lensKmh ?? prior.speed * 3.6, false, priorG, !!prior.titleShot);
+      // Both camera poses and the scene must use the same origin on boundary frames.
+      syncFrameOrigin(st);
       cameraPose(prior);
       u.previous.value.multiplyMatrices(wc.projectionMatrix, wc.matrixWorldInverse);
       setDriveFocal(st.lensKmh ?? st.speed * 3.6, false, curG, !!st.titleShot);
