@@ -45124,14 +45124,14 @@ function mobileVisibility(scene, groups, casters) {
     }
     const a = matrix.array;
     // Rebuild the world-space bounds only when a streaming block changes.
-    if (data.version !== matrix.version || data.geometry !== geometry || data.source !== matrix || data.size !== mesh.count) {
+    if (data.origin !== worldOriginS || data.version !== matrix.version || data.geometry !== geometry || data.source !== matrix || data.size !== mesh.count) {
       if (!data.bounds) data.bounds = new Float64Array(matrix.count * 6);
       for(let i=0;i<mesh.count;i++){
         model.fromArray(a,16*i).premultiply(mesh.matrixWorld);
         box.copy(geometry.boundingBox).applyMatrix4(model).expandByScalar(.06);
         box.min.toArray(data.bounds,6*i);box.max.toArray(data.bounds,6*i+3);
       }
-      data.version=matrix.version;data.source=matrix;data.geometry=geometry;data.size=mesh.count;data.n=-1;
+      data.origin=worldOriginS;data.version=matrix.version;data.source=matrix;data.geometry=geometry;data.size=mesh.count;data.n=-1;
     }
     let n=0, same=data.tint===color?.version;
     for(let i=0;i<mesh.count;i++){
@@ -45257,7 +45257,7 @@ function mobileVisibility(scene, groups, casters) {
           g.setAttribute("position", o.geometry.attributes.position);
           g.setIndex(idx);
           const stride = idx.length / Math.floor((rowsN - 1) / 3);
-          terrain.push({ g, stride, start: -g.attributes.position.getZ(0), scale: 1 / (g.attributes.position.getZ(0) - g.attributes.position.getZ(colsN * 3)) });
+          terrain.push({ source: o, g, stride, start: -g.attributes.position.getZ(0), scale: 1 / (g.attributes.position.getZ(0) - g.attributes.position.getZ(colsN * 3)) });
         }
         if (o.isInstancedMesh) {
           copy = new T2.InstancedMesh(g, material, 0);
@@ -45268,6 +45268,7 @@ function mobileVisibility(scene, groups, casters) {
             if (Number.isFinite(start)) chunks.push([copy, start, o]);
           }
         } else copy = new T2.Mesh(g, material);
+        if (road) terrain[terrain.length - 1].mesh = copy;
         if (post) moving.push([copy, o, fixture]);
         if (endless && forest) copy.boundingSphere = o.boundingSphere;
         copy.matrixAutoUpdate = false;
@@ -45303,7 +45304,7 @@ function mobileVisibility(scene, groups, casters) {
         if (!customTrack && cam2 === beamCam && detail.mobileDrive) {
           let lo = Infinity, hi = -Infinity;
           for (let j = 0; j < 8; j++) {
-            const s = -terrainCorner.set(j & 1 ? 1 : -1, j & 2 ? 1 : -1, j & 4 ? 1 : -1).unproject(cam2).z;
+            const s = worldOriginS - terrainCorner.set(j & 1 ? 1 : -1, j & 2 ? 1 : -1, j & 4 ? 1 : -1).unproject(cam2).z;
             lo = Math.min(lo, s);
             hi = Math.max(hi, s);
           }
@@ -45312,7 +45313,7 @@ function mobileVisibility(scene, groups, casters) {
         }
         for (const t of terrain) {
           if (endless) {
-            t.start = -t.g.attributes.position.getZ(0);
+            t.start = worldOriginS - t.source.position.z - t.g.attributes.position.getZ(0);
             t.scale = 7 / 3;
           }
           const from = Math.max(0, Math.floor((nearS - t.start) * t.scale) - 1);
@@ -45327,6 +45328,12 @@ function mobileVisibility(scene, groups, casters) {
         renderer2.render(scene, cam2);
       }
       const lampKeys = Array(6);
+      let shadowOrigin;
+      function syncCaster(copy, source) {
+        source.updateWorldMatrix(true, false);
+        copy.matrix.copy(source.matrixWorld);
+        copy.matrixWorldNeedsUpdate = true;
+      }
       return function updateShadows2(state) {
         const oldTarget = renderer2.getRenderTarget(), auto = renderer2.autoClear;
         const oldXr = renderer2.xr.enabled;
@@ -45338,18 +45345,25 @@ function mobileVisibility(scene, groups, casters) {
             renderer2.setRenderTarget(atlas);
             renderer2.compile(scene, beamCam);
           }
+          // Route stations select blocks. Shadow cameras use the same local frame as the eye.
+          if (endless) {
+            for (const [copy, , source] of chunks) syncCaster(copy, source);
+            for (const tile of terrain) syncCaster(tile.mesh, tile.source);
+            if (shadowOrigin !== worldOriginS || customTrack) {
+              for (const slot of slots) slot.key = null;
+              shadowOrigin = worldOriginS;
+            }
+          }
           for (const [copy, source, fixture] of moving) {
             copy.visible = source.visible && source.parent.visible && fixture?.active !== false;
             if (!copy.visible) continue;
-            source.updateWorldMatrix(true, false);
-            copy.matrix.copy(source.matrixWorld);
-            copy.matrixWorldNeedsUpdate = true;
+            syncCaster(copy, source);
             if (source.isInstancedMesh) {
               copy.count = source.count;
               copy.frustumCulled = false;
             }
           }
-          for (let i = 0; i < 6; i++) lampKeys[i] = lamps[i].z;
+          for (let i = 0; i < 6; i++) lampKeys[i] = lamps[i].w < 0 ? null : sortedLights[i].z;
           for (const slot of slots) {
             if (slot.key !== null && poleImpacts.shadowDirty(-slot.key)) slot.key = null;
           }
@@ -45361,13 +45375,13 @@ function mobileVisibility(scene, groups, casters) {
               U.lampTiles.value[i].set(0, 0, 0, 0);
               continue;
             }
-            if (endless && Math.abs(state.s + L.z) > 161) continue;
+            const station = -key;
             let slot = slots.find((t) => t.key === key);
             if (!slot) {
               slot = slots.find((t) => t.key === null || !lampKeys.includes(t.key));
               lampCam.position.set(L.x, L.y, L.z);
               lampCam.lookAt(L.x, L.y - 1, L.z);
-              renderTile(lampCam, slot.matrix, slot.x, slot.y, N, N, -L.z - 24, -L.z + 24);
+              renderTile(lampCam, slot.matrix, slot.x, slot.y, N, N, station - 24, station + 24);
               slot.key = key;
             }
             U.lampClips.value[i].copy(slot.matrix);
@@ -51050,6 +51064,10 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
       const torque = 195 + 43 * bell(c.rpm, 3900, 1880) - 36 * smoothEdge(5450, 6500, c.rpm);
       const limiter = reverse ? 1 - smoothEdge(4.1, 7, spd) : 1 - smoothEdge(topSpeedKmh - 3, topSpeedKmh + 3, spd * 3.6);
       const drive = (reverse ? -1 : 1) * min(5500, torque * ratio * 0.89 / 0.318) * c.gas * cut * limiter * revCut * (1 - 0.98 * c.hand * (1 - frontShare)) * (1 - 0.9 * c.brake) * (1 + max(0.5 * c.exitDrive, 0.38 * pull));
+      // Closed-throttle engine torque at the wheels. Ease off near idle and during shifts.
+      const overrun = reverse ? 0 : cut * (1 - smoothEdge(0.02, 0.32, c.gas)) *
+        smoothEdge(1050, 1900, c.rpm) * (1 - c.hand) *
+        min(1250, (30 + 0.007 * c.rpm) * ratio * 0.89 / 0.318);
       const slideBrake = reverse || c.crashing || c.brake < 1e-4 || input.handbrake > 0.08 ? 0 : c.brake * smoothEdge(36, 60, spd * 3.6) * smoothEdge(0.102, 0.28, abs(c.beta)) * (1 - smoothEdge(0.04, 0.55, c.hand)) * smoothEdge(-0.8, 0, c.u / max(spd, 1));
       let brakeSupport = 0;
       let F = 0, L = 0, M = 0, rough = 0, bank = 0, compression = 0, weight = 0;
@@ -51086,7 +51104,7 @@ varying vec3 P,N;void main(){gl_FragColor=vec4(winterFog(vec3(.113,.087,.074)*wi
         const direction = Math.tanh(long * 2.7);
         const brakeDemand = c.brake * (front ? 0.32 : 0.18) * mass * 7.7;
         const axleShare = front ? frontShare : 1 - frontShare;
-        const engineDrag = axleShare * (1 - c.gas) * (min(295, abs(long) * 14) + 106 * coasting);
+        const engineDrag = axleShare * (1 - c.gas) * (min(295, abs(long) * 14) + 106 * coasting + 0.5 * overrun);
         const diff = axleShare * driveClamp(((front ? frontSpin : rearSpin) - w2.rolling) * 52, -340, 340);
         const share = 0.5 - driveClamp(0.024 * c.ax, -0.14, 0.14) * w2.side * c.exitDrive;
         const ask = axleShare * share * drive + diff + (front ? coupling : -coupling) * 0.5 - (engineDrag + brakeDemand) * direction;
@@ -57831,6 +57849,7 @@ varying vec2 v;void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`, fragmen
         const originDelta = nextOrigin - worldOriginS;
         worldOriginS = nextOrigin;
         lightUniforms.snowOrigin.value = worldOriginS;
+        roadside.mesh.position.z = worldOriginS;
         updRoad.syncOrigin?.();
         updForest.syncOrigin?.();
         updSnow.shiftOrigin?.(originDelta);
